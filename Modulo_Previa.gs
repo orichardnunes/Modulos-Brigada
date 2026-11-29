@@ -16,7 +16,7 @@ var PREVIA_LOC = {
   TRC: { A: 'AG', B: 'AH', C: 'AI' }
 };
 /* supervisor de praia ao Imbuhy: linha-resumo do topo da aba Grad (vinda da Guarnição) e linha própria na prévia, acima de PERMANÊNCIA PNR BRB */
-var IMBUHY_CHAVE_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ANTIGO_ = 'SUPERVISOR DE PRAIA IMBUHY', PREVIA_IMB_ = [], PREVIA_ALT_ = [];
+var IMBUHY_CHAVE_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ANTIGO_ = 'SUPERVISOR DE PRAIA IMBUHY', PREVIA_IMB_ = [], PREVIA_ALT_ = [], PREVIA_VERDE_ = [];
 var PREVIA_COR = { PORTAO12: '#a4c2f4', PORTAO24: '#1c4587', CAB_NORMAL: '#cccccc', CAB_VERMELHO: '#cc0000' };
 
 /* ============================================================ FUNÇÕES PERSONALIZADAS */
@@ -99,6 +99,7 @@ function PREVIA_CAL(datas, tick) {
   var ctx = { abas: {} }, linhas = [];
   PREVIA_IMB_ = [];
   PREVIA_ALT_ = [];
+  PREVIA_VERDE_ = [];
   achatar_(datas).forEach(function (d) {
     if (!(d instanceof Date)) return;
     var dia = d.getDate(), G = carregarAbaPrevia_(ctx, d, CFG.TIPO_GRAD), C = carregarAbaPrevia_(ctx, d, CFG.TIPO_CNDT);
@@ -159,9 +160,11 @@ function alternativasDia_(ctx, d) {
       B.rows.forEach(function (R) {
         if (num_(A.vals[R.r][c]) !== 0 || ehAfastLegenda_(A, R.r, c)) return;
         if (String(A.bgs[R.r][c]).toLowerCase() !== A.leg.outra.bg) return;
-        var nota = A.notas[R.r][c], chave = chaveEscalaNota_(nota);
+        var nota = A.notas[R.r][c], chave = chaveEscalaNota_(nota), nome0 = R.nome.replace(/\s+/g, ' ').trim();
+        /* qualquer "0" verde (com ou sem anotação): o militar está em outra escala e não conta nesta */
+        if (!vistos['v|' + nome0]) { vistos['v|' + nome0] = true; PREVIA_VERDE_.push([serialData_(d), nome0]); }
         if (!chave) return;
-        var nome = R.nome.replace(/\s+/g, ' ').trim(), origem = String(B.titulo || '').replace(/\s+/g, ' ').trim(), id = chave + '|' + nome;
+        var nome = nome0, origem = String(B.titulo || '').replace(/\s+/g, ' ').trim(), id = chave + '|' + nome;
         if (vistos[id]) return;
         vistos[id] = true;
         PREVIA_ALT_.push([serialData_(d), chave, nome + ' (Ref)']);
@@ -240,13 +243,17 @@ function atualizarTabelasInternas_(sh) {
   sh.getRange('AG2:AJ300').clearContent();
   sh.getRange(2, 33, trc.length, 4).setValues(trc);
   sh.getRange('BC2:BE8').setValues(layoutPrevia_(datas));
-  if (sh.getMaxColumns() < 65) { sh.insertColumnsAfter(sh.getMaxColumns(), 65 - sh.getMaxColumns()); sh.hideColumns(58, 8); }
+  if (sh.getMaxColumns() < 68) { sh.insertColumnsAfter(sh.getMaxColumns(), 68 - sh.getMaxColumns()); sh.hideColumns(58, 11); }
   sh.getRange('BG1:BI1').setValues([['Imbuhy: data', 'Serviço do 21º GAC (laranja)', 'Imbuhy: quem / PENDENTE / X']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BG2:BG8').setNumberFormat('dd/mm/yyyy');
   if (PREVIA_IMB_.length) sh.getRange(2, 59, PREVIA_IMB_.length, 3).setValues(PREVIA_IMB_);
   sh.getRange('BK1:BM1').setValues([['Em outra escala: data', 'Escala da anotação', 'Militar (Ref)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BK2:BM400').clearContent();
   sh.getRange('BK2:BK400').setNumberFormat('dd/mm/yyyy');
+  sh.getRange('BO1:BP1').setValues([['"0" verde: data', 'Militar em outra escala (não conta)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
+  sh.getRange('BO2:BP600').clearContent();
+  sh.getRange('BO2:BO600').setNumberFormat('dd/mm/yyyy');
+  if (PREVIA_VERDE_.length) sh.getRange(2, 67, Math.min(PREVIA_VERDE_.length, 599), 2).setValues(PREVIA_VERDE_.slice(0, 599));
   if (PREVIA_ALT_.length) sh.getRange(2, 63, Math.min(PREVIA_ALT_.length, 399), 3).setValues(PREVIA_ALT_.slice(0, 399));
   carimboPrevia_(sh);
 }
@@ -270,10 +277,10 @@ function formatarAuxPrevia_(sh) {
 }
 
 function instalarAuxPrevia_(sh) {
-  var precisa = 65 - sh.getMaxColumns();
+  var precisa = 68 - sh.getMaxColumns();
   if (precisa > 0) sh.insertColumnsAfter(sh.getMaxColumns(), precisa);
-  sh.getRange(1, 10, sh.getMaxRows(), 56).clearContent(); /* limpa colunas auxiliares (J:BM), inclusive restos de versões antigas */
-  sh.hideColumns(12, 54);
+  sh.getRange(1, 10, sh.getMaxRows(), 59).clearContent(); /* limpa colunas auxiliares (J:BP), inclusive restos de versões antigas */
+  sh.hideColumns(12, 57);
   atualizarTabelasInternas_(sh);
   formatarAuxPrevia_(sh);
 }
@@ -317,6 +324,14 @@ function estenderDia31_(f) { return /IMPORTRANGE/i.test(f) ? f.replace(/:AH(?=")
 /* célula vazia = 0 no Sheets: FILTER(nomes, valores=0) pegaria militares sem serviço; só vale 0 numérico */
 function zeroNumerico_(f) { return f.replace(/FILTER\(\s*nomes\s*([,;])\s*valores\s*=\s*0\s*\)/g, 'FILTER(nomes$1 ISNUMBER(valores)*(valores=0))'); }
 
+/* "0" verde = militar de serviço em outra escala no dia: não conta nesta escala (a lista vem do script, colunas BO:BP) */
+function excluirVerdes_(f) {
+  if (f.indexOf('$BP$2') >= 0 || !/LET\(\s*d\s*[,;]/.test(f)) return f;
+  return f.replace(/FILTER\(\s*nomes\s*([,;])\s*ISNUMBER\(valores\)\*\(valores=0\)\s*\)/g, function (m, sp) {
+    return 'FILTER(nomes' + sp + ' ISNUMBER(valores)*(valores=0)*ISNA(MATCH(TRIM(nomes)' + sp + ' IFERROR(FILTER($BP$2:$BP$600' + sp + ' $BO$2:$BO$600=d)' + sp + ' "")' + sp + ' 0)))';
+  });
+}
+
 /**
  * Fórmulas que leem as abas do mês por INDIRECT (coluna do nome = E, nº = C, dias a partir da F) passam a somar o nº de colunas
  * inseridas à esquerda (ex.: DISP), informado pelo script na tabela oculta BC:BE de cada prévia. Idempotente.
@@ -337,7 +352,7 @@ function ajustarLayoutFormula_(f) {
   return out;
 }
 
-function ajustarFormulaPrevia_(f) { return ajustarLayoutFormula_(zeroNumerico_(estenderDia31_(cbDiaParaX_(opcionaisParaX_(normalizarHelpers_(trocarRefsCache_(f))))))); }
+function ajustarFormulaPrevia_(f) { return ajustarLayoutFormula_(excluirVerdes_(zeroNumerico_(estenderDia31_(cbDiaParaX_(opcionaisParaX_(normalizarHelpers_(trocarRefsCache_(f)))))))); }
 
 
 /* ============================================================ PERMANÊNCIA PNR (escala na aba Grad, em tempo real) */
@@ -363,7 +378,7 @@ function preencherPermanencia_(sh) {
     if (semAcento_(v[r][0] + ' ' + v[r][1]).indexOf('PERMANENCIA PNR') >= 0) { achou = r + 1; break; }
   }
   if (!achou) return false;
-  for (var c = 0; c < 7; c++) sh.getRange(achou, 3 + c).setFormula(localizarFormula_(ajustarLayoutFormula_(fxPermanencia_(colLetra_(2 + c)))));
+  for (var c = 0; c < 7; c++) sh.getRange(achou, 3 + c).setFormula(localizarFormula_(ajustarLayoutFormula_(excluirVerdes_(fxPermanencia_(colLetra_(2 + c))))));
   return true;
 }
 
@@ -939,7 +954,7 @@ function garantirSentinelaDesarmado_(sh) {
       'nomeGrade,IF(COUNTIF(valores,0)<pos,"",INDEX(FILTER(nomes,ISNUMBER(valores)*(valores=0)),pos)),' +
       'IF(nomeGrade="","PENDENTE",IFERROR(INDEX($AI$2:$AI$407,MATCH(1,ARRAYFORMULA(($AG$2:$AG$407=d)*($AH$2:$AH$407=TRIM(nomeGrade))),0)),nomeGrade)))))' +
       ',"PENDENTE")';
-    sh.getRange(r, 3 + c).setFormula(localizarFormula_(f));
+    sh.getRange(r, 3 + c).setFormula(localizarFormula_(excluirVerdes_(f)));
   }
   return true;
 }
