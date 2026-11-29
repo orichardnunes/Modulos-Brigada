@@ -16,7 +16,7 @@ var PREVIA_LOC = {
   TRC: { A: 'AG', B: 'AH', C: 'AI' }
 };
 /* supervisor de praia ao Imbuhy: linha-resumo do topo da aba Grad (vinda da Guarnição) e linha própria na prévia, acima de PERMANÊNCIA PNR BRB */
-var IMBUHY_CHAVE_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ANTIGO_ = 'SUPERVISOR DE PRAIA IMBUHY', PREVIA_IMB_ = [];
+var IMBUHY_CHAVE_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ANTIGO_ = 'SUPERVISOR DE PRAIA IMBUHY', PREVIA_IMB_ = [], PREVIA_ALT_ = [];
 var PREVIA_COR = { PORTAO12: '#a4c2f4', PORTAO24: '#1c4587', CAB_NORMAL: '#cccccc', CAB_VERMELHO: '#cc0000' };
 
 /* ============================================================ FUNÇÕES PERSONALIZADAS */
@@ -98,6 +98,7 @@ function zerosValidos_(A, B, dia, filtroCor) { /* [{R, nome, bg}] na ordem do bl
 function PREVIA_CAL(datas, tick) {
   var ctx = { abas: {} }, linhas = [];
   PREVIA_IMB_ = [];
+  PREVIA_ALT_ = [];
   achatar_(datas).forEach(function (d) {
     if (!(d instanceof Date)) return;
     var dia = d.getDate(), G = carregarAbaPrevia_(ctx, d, CFG.TIPO_GRAD), C = carregarAbaPrevia_(ctx, d, CFG.TIPO_CNDT);
@@ -114,6 +115,7 @@ function PREVIA_CAL(datas, tick) {
       if (B.gac && B.gac[dia]) imbFlag = true;
     });
     PREVIA_IMB_.push([serialData_(d), imbFlag || imbNomes.length > 0, imbNomes.length ? imbNomes.join(' / ') : (imbFlag ? 'PENDENTE' : 'X')]);
+    alternativasDia_(ctx, d);
     var p12 = [], p24 = [], ctrl = [], cb = [], vagasCb = '', temPomn = false;
     if (G) {
       G.blocos.forEach(function (B) {
@@ -139,6 +141,33 @@ function PREVIA_CAL(datas, tick) {
     linhas.push(linha.concat(pega(p12, 2), pega(p24, 3), pega(ctrl, 3), pega(cb, 4), [vagasCb]));
   });
   return linhas.length ? linhas : [['']];
+}
+
+
+/**
+ * Militares marcados com "0" VERDE (serviço em outra escala) cuja anotação informa a escala onde estão de serviço no dia (ex.: "Sd Gd QG AD/1", "Cb Dia").
+ * Servem para completar essa escala na prévia quando faltar gente (PENDENTE). Guarda em PREVIA_ALT_: [data, escala da anotação (sem acento, maiúscula), "NOME (Ref: bloco de origem)"].
+ */
+function chaveEscalaNota_(t) { return semAcento_(String(t || '')).replace(/\*/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+function alternativasDia_(ctx, d) {
+  var dia = d.getDate(), c = colDia_(dia), vistos = {};
+  [CFG.TIPO_GRAD, CFG.TIPO_CNDT].forEach(function (tipo) {
+    var A = carregarAbaPrevia_(ctx, d, tipo);
+    if (!A) return;
+    A.blocos.forEach(function (B) {
+      B.rows.forEach(function (R) {
+        if (num_(A.vals[R.r][c]) !== 0 || ehAfastLegenda_(A, R.r, c)) return;
+        if (String(A.bgs[R.r][c]).toLowerCase() !== A.leg.outra.bg) return;
+        var nota = A.notas[R.r][c], chave = chaveEscalaNota_(nota);
+        if (!chave) return;
+        var nome = R.nome.replace(/\s+/g, ' ').trim(), origem = String(B.titulo || '').replace(/\s+/g, ' ').trim(), id = chave + '|' + nome;
+        if (vistos[id]) return;
+        vistos[id] = true;
+        PREVIA_ALT_.push([serialData_(d), chave, nome + ' (Ref: ' + origem + ')']);
+      });
+    });
+  });
 }
 
 /**
@@ -211,10 +240,14 @@ function atualizarTabelasInternas_(sh) {
   sh.getRange('AG2:AJ300').clearContent();
   sh.getRange(2, 33, trc.length, 4).setValues(trc);
   sh.getRange('BC2:BE8').setValues(layoutPrevia_(datas));
-  if (sh.getMaxColumns() < 61) { sh.insertColumnsAfter(sh.getMaxColumns(), 61 - sh.getMaxColumns()); sh.hideColumns(58, 4); }
+  if (sh.getMaxColumns() < 65) { sh.insertColumnsAfter(sh.getMaxColumns(), 65 - sh.getMaxColumns()); sh.hideColumns(58, 8); }
   sh.getRange('BG1:BI1').setValues([['Imbuhy: data', 'Serviço do 21º GAC (laranja)', 'Imbuhy: quem / PENDENTE / X']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BG2:BG8').setNumberFormat('dd/mm/yyyy');
   if (PREVIA_IMB_.length) sh.getRange(2, 59, PREVIA_IMB_.length, 3).setValues(PREVIA_IMB_);
+  sh.getRange('BK1:BM1').setValues([['Em outra escala: data', 'Escala da anotação', 'Militar (Ref: escala de origem)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
+  sh.getRange('BK2:BM400').clearContent();
+  sh.getRange('BK2:BK400').setNumberFormat('dd/mm/yyyy');
+  if (PREVIA_ALT_.length) sh.getRange(2, 63, Math.min(PREVIA_ALT_.length, 399), 3).setValues(PREVIA_ALT_.slice(0, 399));
   carimboPrevia_(sh);
 }
 
@@ -237,10 +270,10 @@ function formatarAuxPrevia_(sh) {
 }
 
 function instalarAuxPrevia_(sh) {
-  var precisa = 61 - sh.getMaxColumns();
+  var precisa = 65 - sh.getMaxColumns();
   if (precisa > 0) sh.insertColumnsAfter(sh.getMaxColumns(), precisa);
-  sh.getRange(1, 10, sh.getMaxRows(), 52).clearContent(); /* limpa colunas auxiliares (J:BI), inclusive restos de versões antigas */
-  sh.hideColumns(12, 50);
+  sh.getRange(1, 10, sh.getMaxRows(), 56).clearContent(); /* limpa colunas auxiliares (J:BM), inclusive restos de versões antigas */
+  sh.hideColumns(12, 54);
   atualizarTabelasInternas_(sh);
   formatarAuxPrevia_(sh);
 }
@@ -362,6 +395,48 @@ function preencherCbDia_(sh) {
   return n;
 }
 
+
+/* ============================================================ COMPLETAR PENDENTE COM MILITAR DE OUTRA ESCALA */
+/* linha da prévia -> padrão (regex sobre a escala da anotação do "0" verde) */
+var ALTERNATIVAS_LINHAS_ = [[/^CB DIA/, '^CB DIA'], [/^SENTINELA/, '^(SD GD QG|SENTINELA)'], [/^CB GD/, '^CB GD'], [/^CMT GD/, '^CMT GD']];
+var MARCA_ALT_ = 'orig_alt';
+
+function desembrulharAlt_(f) {
+  if (f.indexOf('=LET(' + MARCA_ALT_ + ',(') !== 0) return f;
+  var i = f.lastIndexOf('IF(' + MARCA_ALT_ + '="PENDENTE"');
+  return i < 0 ? f : f.substring(('=LET(' + MARCA_ALT_ + ',(').length, i - 2);
+}
+
+/**
+ * Nas linhas CB DIA, SENTINELA, CB GD e CMT GD da prévia, célula PENDENTE passa a mostrar o militar marcado em outra escala (0 verde com anotação da escala) naquele dia,
+ * no formato "NOME (Ref: escala de origem)". Cada linha pendente pega o próximo militar da lista; sem candidato, continua PENDENTE. Idempotente.
+ */
+function aplicarAlternativas_(sh) {
+  var lr = sh.getLastRow(), v = sh.getRange(1, 1, lr, 2).getValues(), grupos = {}, lin = [], rot = '';
+  for (var r = 3; r < lr; r++) {
+    var a = semAcento_(String(v[r][0] || '')).replace(/\s+/g, ' ').trim(), b = semAcento_(String(v[r][1] || '')).replace(/\s+/g, ' ').trim();
+    if (b) rot = b; else if (a) rot = a; /* linha sem rótulo continua a escala de cima */
+    var pad = null;
+    for (var k = 0; k < ALTERNATIVAS_LINHAS_.length; k++) if (ALTERNATIVAS_LINHAS_[k][0].test(rot)) { pad = ALTERNATIVAS_LINHAS_[k][1]; break; }
+    if (!pad) continue;
+    (grupos[pad + '@' + a] = grupos[pad + '@' + a] || []).push(r + 1);
+    lin.push({ r: r + 1, pad: pad, g: pad + '@' + a });
+  }
+  var n = 0;
+  lin.forEach(function (x) {
+    var antes = grupos[x.g].filter(function (q) { return q < x.r; });
+    for (var c = 0; c < 7; c++) {
+      var L = colLetra_(2 + c), cel = sh.getRange(x.r, 3 + c), f = cel.getFormula();
+      if (!f) continue;
+      var interno = desembrulharAlt_(f).replace(/^=/, ''), usados = antes.length ? antes.map(function (q) { return 'COUNTIF(' + L + q + ',"*(Ref: *")'; }).join('+') : '0';
+      var nw = '=LET(' + MARCA_ALT_ + ',(' + interno + '),IF(' + MARCA_ALT_ + '="PENDENTE",IFERROR(INDEX(FILTER($BM$2:$BM$400,$BK$2:$BK$400=' + L + '$2,REGEXMATCH($BL$2:$BL$400,"' + x.pad + '")),1+' + usados + '),"PENDENTE"),' + MARCA_ALT_ + '))';
+      var fin = localizarFormula_(nw);
+      if (fin !== f) { cel.setFormula(fin); n++; }
+    }
+  });
+  return n;
+}
+
 /** Troca as referências às abas CAL/TROCAS/ESCALADOS_CACHE por fórmulas locais. Devolve {alteradas, externas[]}. */
 function migrarPrevia_(sh) {
   var lr = sh.getLastRow(), forms = sh.getRange(1, 1, lr, 9).getFormulas(), alteradas = 0, externas = {};
@@ -393,6 +468,7 @@ function migrarPrevia_(sh) {
   try { garantirSentinelaDesarmado_(sh); } catch (e) { Logger.log('Sentinela desarmado: ' + e.message); }
   try { preencherPermanencia_(sh); } catch (e) { Logger.log('Permanência PNR: ' + e.message); }
   try { preencherCbDia_(sh); } catch (e) { Logger.log('CB DIA: ' + e.message); }
+  try { aplicarAlternativas_(sh); } catch (e) { Logger.log('Alternativas (outra escala): ' + e.message); }
   return { alteradas: alteradas, externas: Object.keys(externas) };
 }
 
