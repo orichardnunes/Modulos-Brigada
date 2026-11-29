@@ -397,8 +397,8 @@ function preencherCbDia_(sh) {
 
 
 /* ============================================================ COMPLETAR PENDENTE COM MILITAR DE OUTRA ESCALA */
-/* linha da prévia -> padrão (regex sobre a escala da anotação do "0" verde) */
-var ALTERNATIVAS_LINHAS_ = [[/^CB DIA/, '^CB DIA'], [/^SENTINELA/, '^(SD GD QG|SENTINELA)'], [/^CB GD/, '^CB GD'], [/^CMT GD/, '^CMT GD']];
+/* nomes que a anotação do "0" verde usa e que não aparecem no rótulo da linha da prévia: [regex do rótulo, padrão extra] */
+var ALTERNATIVAS_ALIAS_ = [[/^SENTINELA/, 'SD GD QG']];
 var MARCA_ALT_ = 'orig_alt';
 
 function desembrulharAlt_(f) {
@@ -407,31 +407,43 @@ function desembrulharAlt_(f) {
   return i < 0 ? f : f.substring(('=LET(' + MARCA_ALT_ + ',(').length, i - 2);
 }
 
+/** padrão (regex sobre a escala da anotação) para um rótulo de linha da prévia: o rótulo inteiro, as 2 primeiras palavras e os apelidos conhecidos */
+function padraoLinha_(rot) {
+  var t = semAcento_(rot).replace(/\([^)]*\)/g, ' ').replace(/[^A-Z0-9 \/\-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (t.length < 3) return '';
+  var alt = {}, p = t.split(' ');
+  alt[t] = 1;
+  if (p.length > 2) alt[p.slice(0, 2).join(' ')] = 1;
+  ALTERNATIVAS_ALIAS_.forEach(function (a) { if (a[0].test(t)) alt[a[1]] = 1; });
+  return '^(' + Object.keys(alt).join('|') + ')';
+}
+
 /**
- * Nas linhas CB DIA, SENTINELA, CB GD e CMT GD da prévia, célula PENDENTE passa a mostrar o militar marcado em outra escala (0 verde com anotação da escala) naquele dia,
- * no formato "NOME (Ref: escala de origem)". Cada linha pendente pega o próximo militar da lista; sem candidato, continua PENDENTE. Idempotente.
+ * Em TODAS as linhas da prévia que são fórmulas: célula PENDENTE passa a mostrar o militar marcado em outra escala (0 verde com anotação da escala) naquele dia, no formato "NOME (Ref)".
+ * A anotação é ligada à linha pelo rótulo (ex.: "Cb Dia" -> CB DIA..., "Sd Gd QG AD/1" -> SENTINELA). Cada linha pendente pega o próximo militar da lista; sem candidato, continua PENDENTE. Idempotente.
  */
 function aplicarAlternativas_(sh) {
-  var lr = sh.getLastRow(), v = sh.getRange(1, 1, lr, 2).getValues(), grupos = {}, lin = [], rot = '';
+  var lr = sh.getLastRow(), v = sh.getRange(1, 1, lr, 2).getValues(), grupos = {}, lin = [], rot = '', sec = '';
   for (var r = 3; r < lr; r++) {
     var a = semAcento_(String(v[r][0] || '')).replace(/\s+/g, ' ').trim(), b = semAcento_(String(v[r][1] || '')).replace(/\s+/g, ' ').trim();
+    if (a) sec = a;
     if (b) rot = b; else if (a) rot = a; /* linha sem rótulo continua a escala de cima */
-    var pad = null;
-    for (var k = 0; k < ALTERNATIVAS_LINHAS_.length; k++) if (ALTERNATIVAS_LINHAS_[k][0].test(rot)) { pad = ALTERNATIVAS_LINHAS_[k][1]; break; }
+    var pad = padraoLinha_(rot);
     if (!pad) continue;
-    (grupos[pad + '@' + a] = grupos[pad + '@' + a] || []).push(r + 1);
-    lin.push({ r: r + 1, pad: pad, g: pad + '@' + a });
+    (grupos[pad + '@' + sec] = grupos[pad + '@' + sec] || []).push(r + 1);
+    lin.push({ r: r + 1, pad: pad, g: pad + '@' + sec });
   }
   var n = 0;
   lin.forEach(function (x) {
     var antes = grupos[x.g].filter(function (q) { return q < x.r; });
+    var fs = sh.getRange(x.r, 3, 1, 7).getFormulas()[0];
     for (var c = 0; c < 7; c++) {
-      var L = colLetra_(2 + c), cel = sh.getRange(x.r, 3 + c), f = cel.getFormula();
+      var f = fs[c];
       if (!f) continue;
-      var interno = desembrulharAlt_(f).replace(/^=/, ''), usados = antes.length ? antes.map(function (q) { return 'COUNTIF(' + L + q + ',"*(Ref)")'; }).join('+') : '0';
+      var L = colLetra_(2 + c), interno = desembrulharAlt_(f).replace(/^=/, ''), usados = antes.length ? antes.map(function (q) { return 'COUNTIF(' + L + q + ',"*(Ref)")'; }).join('+') : '0';
       var nw = '=LET(' + MARCA_ALT_ + ',(' + interno + '),IF(' + MARCA_ALT_ + '="PENDENTE",IFERROR(INDEX(FILTER($BM$2:$BM$400,$BK$2:$BK$400=' + L + '$2,REGEXMATCH($BL$2:$BL$400,"' + x.pad + '")),1+' + usados + '),"PENDENTE"),' + MARCA_ALT_ + '))';
       var fin = localizarFormula_(nw);
-      if (fin !== f) { cel.setFormula(fin); n++; }
+      if (fin !== f) { sh.getRange(x.r, 3 + c).setFormula(fin); n++; }
     }
   });
   return n;
