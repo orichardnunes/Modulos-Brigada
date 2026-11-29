@@ -419,11 +419,11 @@ function preencherCbDia_(sh) {
 
 /* ============================================================ COMPLETAR PENDENTE COM MILITAR DE OUTRA ESCALA */
 /* escalas cujo nome na anotação do "0" verde não é o rótulo da linha da prévia: [regex do rótulo, padrão da anotação, opções].
- * sem: anotações que NÃO valem para a linha; x: a linha mostra "X" (e não PENDENTE) quando ninguém está escalado, então também é completada. */
+ * sem: anotações que NÃO valem para a linha; x: a linha também é completada quando mostra "X" (hoje vale para todas: anotação para o dia = a escala tem serviço). */
 var ALTERNATIVAS_ALIAS_ = [
-  [/^SENTINELA.*DESARMADO/, '^SD GD QG.*DESARMADO', {}],
-  [/^SENTINELA/, '^(SD GD QG|SENTINELA)', { sem: 'DESARMADO' }],
-  [/^(PORTAO|CONTROLE DE ACESSO)/, '^POMN', {}],
+  [/^SENTINELA.*DESARMADO/, '^SD GD QG.*DESARMADO', { x: 1 }],
+  [/^SENTINELA/, '^(SD GD QG|SENTINELA)', { sem: 'DESARMADO', x: 1 }],
+  [/^(PORTAO|CONTROLE DE ACESSO)/, '^POMN', { x: 1 }],
   [/^SUPERVISOR DE PRAIA AO IMB/, '^SUPERVISOR DE PRAIA.*IMB', { x: 1 }],
   [/^SUPERVISOR$/, '^SUPERVISOR DE PRAIA FBRB', { x: 1 }],
   [/^CONDUTOR DE TURISMO/, '^CONDUTOR DE TURISMO', { x: 1 }]
@@ -446,7 +446,7 @@ function padraoLinha_(rot) {
   var alt = {}, p = t.split(' ');
   alt[t] = 1;
   if (p.length > 2) alt[p.slice(0, 2).join(' ')] = 1;
-  return { pad: '^(' + Object.keys(alt).join('|') + ')', sem: '', x: false };
+  return { pad: '^(' + Object.keys(alt).join('|') + ')', sem: '', x: true };
 }
 
 /**
