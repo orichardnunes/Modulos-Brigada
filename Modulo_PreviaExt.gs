@@ -186,9 +186,16 @@ function lerOfDia_(dt) {
   return { loc: loc, D: D, pessoas: pessoas, cor21: cor21, corQG: corQG };
 }
 
-function zerosExt_(X, listaPessoas) {
-  var c = X.loc.col, out = [];
-  listaPessoas.forEach(function (p) { if (X.D.vals[p.r][c] === 0 || (X.D.vals[p.r][c] === '0')) out.push(p); });
+var EXT_VERDES_ = [], EXT_SER_ = 0;
+/** "0" do arquivo externo; o "0" VERDE (serviço em outra escala) não conta e é registrado em EXT_VERDES_ (colunas BQ:BR da prévia) */
+function zerosExt_(X, listaPessoas, preservarCores) {
+  var c = X.loc.col, out = [], verde = '#00ff00';
+  listaPessoas.forEach(function (p) {
+    if (!(X.D.vals[p.r][c] === 0 || X.D.vals[p.r][c] === '0')) return;
+    var bg = String(X.D.bgs[p.r][c]).toLowerCase();
+    if (bg === verde && (!preservarCores || preservarCores.indexOf(bg) < 0)) { EXT_VERDES_.push([EXT_SER_, p.nome]); return; }
+    out.push(p);
+  });
   return out;
 }
 
@@ -210,12 +217,14 @@ function datasPrevia_(sh) {
 
 function tabelasExternas_(datas) {
   var of = [], trc = [], at = [], mt = [], avisos = [];
+  EXT_VERDES_ = [];
   datas.forEach(function (dt) {
     var s = serialData_(dt), unid = '', qg = '';
+    EXT_SER_ = s;
     var O = lerOfDia_(dt);
     if (O) {
       var ch = O.pessoas.map(function (p) { return { key: semAcento_(p.nome), nome: p.nome, sub: '' }; });
-      zerosExt_(O, O.pessoas).forEach(function (p) {
+      zerosExt_(O, O.pessoas, [O.cor21, O.corQG]).forEach(function (p) {
         var bg = String(O.D.bgs[p.r][O.loc.col]).toLowerCase(), t = trocaExt_(O, p, ch);
         var nome = t ? t.nome + ' *' : p.nome;
         if (O.corQG && bg === O.corQG) { if (!qg) qg = nome; }
@@ -255,7 +264,7 @@ function tabelasExternas_(datas) {
     if (!MT) avisos.push('Motorista (garagem): aba de ' + fmtData_(dt) + ' não encontrada no arquivo.');
     mt.push([s, MT ? MT.dia : '', MT ? MT.pomn : '']);
   });
-  return { of: of, trc: trc, at: at, mt: mt, avisos: avisos };
+  return { of: of, trc: trc, at: at, mt: mt, avisos: avisos, verdes: EXT_VERDES_.slice(0, 599) };
 }
 
 function escreverTabelasExternas_(sh, tabelas) {
@@ -267,6 +276,10 @@ function escreverTabelasExternas_(sh, tabelas) {
   sh.getRange(E.MT.data + '2:' + E.MT.pomn + '8').setValues(tabelas.mt);
   sh.getRange(E.OF.data + '2:' + E.OF.qg + '8').setValues(tabelas.of);
   sh.getRange(E.AT.data + '2:' + E.AT.aux + '8').setValues(tabelas.at);
+  sh.getRange('BQ1:BR1').setValues([['"0" verde (externos): data', 'Militar em outra escala (não conta)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
+  sh.getRange('BQ2:BR600').clearContent();
+  sh.getRange('BQ2:BQ600').setNumberFormat('dd/mm/yyyy');
+  if (tabelas.verdes && tabelas.verdes.length) sh.getRange(2, 69, tabelas.verdes.length, 2).setValues(tabelas.verdes);
   var lim = sh.getRange(E.TRC.data + '2:' + E.TRC.tag + '300');
   lim.clearContent();
   if (tabelas.trc.length) sh.getRange(E.TRC.data + '2:' + E.TRC.tag + (1 + tabelas.trc.length)).setValues(tabelas.trc);
@@ -295,7 +308,7 @@ function colDiaFx_(loc) {
 
 function fxSgt_(S, colLetra, posicao) { /* os 2 sargentos do dia, em ordem de antiguidade (ordem das linhas), independente da SU */
   return '=IFERROR(LET(dados,' + importExt_(EXT.SGT, S.loc.sh) + ',v,INDEX(dados,0,' + colDiaFx_(S.loc) + '),n,INDEX(dados,0,2),' +
-    'f,FILTER(n,ISNUMBER(v)*(v=0)),nome,TRIM(INDEX(f,' + posicao + ')),' + fxTroca_(colLetra) + '),"PENDENTE")';
+    'f,FILTER(n,ISNUMBER(v)*(v=0)*ISNA(MATCH(TRIM(n),IFERROR(FILTER($BR$2:$BR$600,$BQ$2:$BQ$600=' + colLetra + '$2),""),0))),nome,TRIM(INDEX(f,' + posicao + ')),' + fxTroca_(colLetra) + '),"PENDENTE")';
 }
 
 function fxGradNome_(colGrad, colNome) { /* fragmento de LET: define g, gm e n (nomes com graduação padronizada) */
@@ -305,7 +318,7 @@ function fxGradNome_(colGrad, colNome) { /* fragmento de LET: define g, gm e n (
 
 function fxMano_(M, colLetra) {
   return '=IFERROR(LET(dados,' + importExt_(EXT.MANO, M.loc.sh) + ',v,INDEX(dados,0,' + colDiaFx_(M.loc) + '),' + fxGradNome_(2, 3) + ',' +
-    'f,FILTER(n,ISNUMBER(v)*(v=0)),nome,TRIM(INDEX(f,1)),' + fxTroca_(colLetra) + '),"PENDENTE")';
+    'f,FILTER(n,ISNUMBER(v)*(v=0)*ISNA(MATCH(TRIM(n),IFERROR(FILTER($BR$2:$BR$600,$BQ$2:$BQ$600=' + colLetra + '$2),""),0))),nome,TRIM(INDEX(f,1)),' + fxTroca_(colLetra) + '),"PENDENTE")';
 }
 
 function fxAtend_(colLetra, bloco) { /* lê da tabela oculta AU:AW, preenchida pelo script (como o Of Dia) */
@@ -350,6 +363,7 @@ function lerMot_(dt) {
     B.pessoas.forEach(function (p) {
       var c = v[p.r][B.col];
       if (c === undefined) return;
+      if ((c === 0 || String(c).trim() === '0') && String(D.bgs[p.r][B.col]).toLowerCase() === '#00ff00') { EXT_VERDES_.push([EXT_SER_, dispGrad_(p.grad, p.nome)]); return; }
       var t = String(c).trim();
       if (c === 0 || t === '0') { if (!zero) zero = p; }
       else if (t !== '' && t !== '***' && semAcento_(t) !== 'X' && isNaN(Number(t.replace(',', '.')))) { if (!subst) subst = t.replace(/\s+/g, ' '); }

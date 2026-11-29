@@ -243,7 +243,7 @@ function atualizarTabelasInternas_(sh) {
   sh.getRange('AG2:AJ300').clearContent();
   sh.getRange(2, 33, trc.length, 4).setValues(trc);
   sh.getRange('BC2:BE8').setValues(layoutPrevia_(datas));
-  if (sh.getMaxColumns() < 68) { sh.insertColumnsAfter(sh.getMaxColumns(), 68 - sh.getMaxColumns()); sh.hideColumns(58, 11); }
+  if (sh.getMaxColumns() < 70) { sh.insertColumnsAfter(sh.getMaxColumns(), 70 - sh.getMaxColumns()); sh.hideColumns(58, 13); }
   sh.getRange('BG1:BI1').setValues([['Imbuhy: data', 'Serviço do 21º GAC (laranja)', 'Imbuhy: quem / PENDENTE / X']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BG2:BG8').setNumberFormat('dd/mm/yyyy');
   if (PREVIA_IMB_.length) sh.getRange(2, 59, PREVIA_IMB_.length, 3).setValues(PREVIA_IMB_);
@@ -277,10 +277,10 @@ function formatarAuxPrevia_(sh) {
 }
 
 function instalarAuxPrevia_(sh) {
-  var precisa = 68 - sh.getMaxColumns();
+  var precisa = 70 - sh.getMaxColumns();
   if (precisa > 0) sh.insertColumnsAfter(sh.getMaxColumns(), precisa);
-  sh.getRange(1, 10, sh.getMaxRows(), 59).clearContent(); /* limpa colunas auxiliares (J:BP), inclusive restos de versões antigas */
-  sh.hideColumns(12, 57);
+  sh.getRange(1, 10, sh.getMaxRows(), 61).clearContent(); /* limpa colunas auxiliares (J:BR), inclusive restos de versões antigas */
+  sh.hideColumns(12, 59);
   atualizarTabelasInternas_(sh);
   formatarAuxPrevia_(sh);
 }
@@ -326,6 +326,12 @@ function zeroNumerico_(f) { return f.replace(/FILTER\(\s*nomes\s*([,;])\s*valore
 
 /* "0" verde = militar de serviço em outra escala no dia: não conta nesta escala (a lista vem do script, colunas BO:BP) */
 function excluirVerdes_(f) {
+  if (/IMPORTRANGE/i.test(f) && f.indexOf('$BR$2') < 0) { /* Sgt Dia / Manobreiro: lista de "0" verdes dos arquivos externos (BQ:BR, gravada na atualização dos externos) */
+    var mc = /=([A-Z]+)\$2\)/.exec(f), col = mc ? mc[1] : 'C';
+    f = f.replace(/FILTER\(\s*n\s*([,;])\s*ISNUMBER\(v\)\*\(v=0\)\s*\)/g, function (m, sp) {
+      return 'FILTER(n' + sp + ' ISNUMBER(v)*(v=0)*ISNA(MATCH(TRIM(n)' + sp + ' IFERROR(FILTER($BR$2:$BR$600' + sp + ' $BQ$2:$BQ$600=' + col + '$2)' + sp + ' "")' + sp + ' 0)))';
+    });
+  }
   if (f.indexOf('$BP$2') >= 0 || !/LET\(\s*d\s*[,;]/.test(f)) return f;
   return f.replace(/FILTER\(\s*nomes\s*([,;])\s*ISNUMBER\(valores\)\*\(valores=0\)\s*\)/g, function (m, sp) {
     return 'FILTER(nomes' + sp + ' ISNUMBER(valores)*(valores=0)*ISNA(MATCH(TRIM(nomes)' + sp + ' IFERROR(FILTER($BP$2:$BP$600' + sp + ' $BO$2:$BO$600=d)' + sp + ' "")' + sp + ' 0)))';
@@ -412,25 +418,35 @@ function preencherCbDia_(sh) {
 
 
 /* ============================================================ COMPLETAR PENDENTE COM MILITAR DE OUTRA ESCALA */
-/* nomes que a anotação do "0" verde usa e que não aparecem no rótulo da linha da prévia: [regex do rótulo, padrão extra] */
-var ALTERNATIVAS_ALIAS_ = [[/^SENTINELA/, 'SD GD QG']];
+/* escalas cujo nome na anotação do "0" verde não é o rótulo da linha da prévia: [regex do rótulo, padrão da anotação, opções].
+ * sem: anotações que NÃO valem para a linha; x: a linha mostra "X" (e não PENDENTE) quando ninguém está escalado, então também é completada. */
+var ALTERNATIVAS_ALIAS_ = [
+  [/^SENTINELA.*DESARMADO/, '^SD GD QG.*DESARMADO', {}],
+  [/^SENTINELA/, '^(SD GD QG|SENTINELA)', { sem: 'DESARMADO' }],
+  [/^(PORTAO|CONTROLE DE ACESSO)/, '^POMN', {}],
+  [/^SUPERVISOR DE PRAIA AO IMB/, '^SUPERVISOR DE PRAIA.*IMB', { x: 1 }],
+  [/^SUPERVISOR$/, '^SUPERVISOR DE PRAIA FBRB', { x: 1 }],
+  [/^CONDUTOR DE TURISMO/, '^CONDUTOR DE TURISMO', { x: 1 }]
+];
 var MARCA_ALT_ = 'orig_alt';
 
 function desembrulharAlt_(f) {
   if (f.indexOf('=LET(' + MARCA_ALT_ + ',(') !== 0) return f;
-  var i = f.lastIndexOf('IF(' + MARCA_ALT_ + '="PENDENTE"');
+  var i = f.lastIndexOf('IF(' + MARCA_ALT_ + '="PENDENTE"'), i2 = f.lastIndexOf('IF(OR(' + MARCA_ALT_ + '="PENDENTE"');
+  i = Math.max(i, i2);
   return i < 0 ? f : f.substring(('=LET(' + MARCA_ALT_ + ',(').length, i - 2);
 }
 
-/** padrão (regex sobre a escala da anotação) para um rótulo de linha da prévia: o rótulo inteiro, as 2 primeiras palavras e os apelidos conhecidos */
+/** {pad, sem, x} para um rótulo de linha da prévia: apelidos conhecidos; senão o rótulo inteiro e as 2 primeiras palavras */
 function padraoLinha_(rot) {
   var t = semAcento_(rot).replace(/\([^)]*\)/g, ' ').replace(/[^A-Z0-9 \/\-]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (t.length < 3) return '';
+  if (t.length < 3) return null;
+  var orig = semAcento_(rot).replace(/\s+/g, ' ').trim();
+  for (var k = 0; k < ALTERNATIVAS_ALIAS_.length; k++) if (ALTERNATIVAS_ALIAS_[k][0].test(orig) || ALTERNATIVAS_ALIAS_[k][0].test(t)) return { pad: ALTERNATIVAS_ALIAS_[k][1], sem: ALTERNATIVAS_ALIAS_[k][2].sem || '', x: !!ALTERNATIVAS_ALIAS_[k][2].x };
   var alt = {}, p = t.split(' ');
   alt[t] = 1;
   if (p.length > 2) alt[p.slice(0, 2).join(' ')] = 1;
-  ALTERNATIVAS_ALIAS_.forEach(function (a) { if (a[0].test(t)) alt[a[1]] = 1; });
-  return '^(' + Object.keys(alt).join('|') + ')';
+  return { pad: '^(' + Object.keys(alt).join('|') + ')', sem: '', x: false };
 }
 
 /**
@@ -443,10 +459,11 @@ function aplicarAlternativas_(sh) {
     var a = semAcento_(String(v[r][0] || '')).replace(/\s+/g, ' ').trim(), b = semAcento_(String(v[r][1] || '')).replace(/\s+/g, ' ').trim();
     if (a) sec = a;
     if (b) rot = b; else if (a) rot = a; /* linha sem rótulo continua a escala de cima */
-    var pad = padraoLinha_(rot);
-    if (!pad) continue;
-    (grupos[pad + '@' + sec] = grupos[pad + '@' + sec] || []).push(r + 1);
-    lin.push({ r: r + 1, pad: pad, g: pad + '@' + sec });
+    var pd = padraoLinha_(rot);
+    if (!pd) continue;
+    var g = pd.pad + '@' + sec;
+    (grupos[g] = grupos[g] || []).push(r + 1);
+    lin.push({ r: r + 1, pad: pd.pad, sem: pd.sem, x: pd.x, g: g });
   }
   var n = 0;
   lin.forEach(function (x) {
@@ -456,7 +473,7 @@ function aplicarAlternativas_(sh) {
       var f = fs[c];
       if (!f) continue;
       var L = colLetra_(2 + c), interno = desembrulharAlt_(f).replace(/^=/, ''), usados = antes.length ? antes.map(function (q) { return 'COUNTIF(' + L + q + ',"*(Ref)")'; }).join('+') : '0';
-      var nw = '=LET(' + MARCA_ALT_ + ',(' + interno + '),IF(' + MARCA_ALT_ + '="PENDENTE",IFERROR(INDEX(FILTER($BM$2:$BM$400,$BK$2:$BK$400=' + L + '$2,REGEXMATCH($BL$2:$BL$400,"' + x.pad + '")),1+' + usados + '),"PENDENTE"),' + MARCA_ALT_ + '))';
+      var nw = '=LET(' + MARCA_ALT_ + ',(' + interno + '),IF(' + (x.x ? 'OR(' + MARCA_ALT_ + '="PENDENTE",' + MARCA_ALT_ + '="X")' : MARCA_ALT_ + '="PENDENTE"') + ',IFERROR(INDEX(FILTER($BM$2:$BM$400,$BK$2:$BK$400=' + L + '$2,REGEXMATCH($BL$2:$BL$400,"' + x.pad + '")' + (x.sem ? ',NOT(REGEXMATCH($BL$2:$BL$400,"' + x.sem + '"))' : '') + '),1+' + usados + '),' + MARCA_ALT_ + '),' + MARCA_ALT_ + '))';
       var fin = localizarFormula_(nw);
       if (fin !== f) { sh.getRange(x.r, 3 + c).setFormula(fin); n++; }
     }
