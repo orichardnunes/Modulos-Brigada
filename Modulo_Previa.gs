@@ -146,7 +146,7 @@ function PREVIA_CAL(datas, tick) {
 
 /**
  * Militares marcados com "0" VERDE (serviço em outra escala) cuja anotação informa a escala onde estão de serviço no dia (ex.: "Sd Gd QG AD/1", "Cb Dia").
- * Servem para completar essa escala na prévia quando faltar gente (PENDENTE). Guarda em PREVIA_ALT_: [data, escala da anotação (sem acento, maiúscula), "NOME (Ref: bloco de origem)"].
+ * Servem para completar essa escala na prévia quando faltar gente (PENDENTE). Guarda em PREVIA_ALT_: [data, escala da anotação (sem acento, maiúscula), "NOME (Ref)"].
  */
 function chaveEscalaNota_(t) { return semAcento_(String(t || '')).replace(/\*/g, ' ').replace(/\s+/g, ' ').trim(); }
 
@@ -164,7 +164,7 @@ function alternativasDia_(ctx, d) {
         var nome = R.nome.replace(/\s+/g, ' ').trim(), origem = String(B.titulo || '').replace(/\s+/g, ' ').trim(), id = chave + '|' + nome;
         if (vistos[id]) return;
         vistos[id] = true;
-        PREVIA_ALT_.push([serialData_(d), chave, nome + ' (Ref: ' + origem + ')']);
+        PREVIA_ALT_.push([serialData_(d), chave, nome + ' (Ref)']);
       });
     });
   });
@@ -244,7 +244,7 @@ function atualizarTabelasInternas_(sh) {
   sh.getRange('BG1:BI1').setValues([['Imbuhy: data', 'Serviço do 21º GAC (laranja)', 'Imbuhy: quem / PENDENTE / X']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BG2:BG8').setNumberFormat('dd/mm/yyyy');
   if (PREVIA_IMB_.length) sh.getRange(2, 59, PREVIA_IMB_.length, 3).setValues(PREVIA_IMB_);
-  sh.getRange('BK1:BM1').setValues([['Em outra escala: data', 'Escala da anotação', 'Militar (Ref: escala de origem)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
+  sh.getRange('BK1:BM1').setValues([['Em outra escala: data', 'Escala da anotação', 'Militar (Ref)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BK2:BM400').clearContent();
   sh.getRange('BK2:BK400').setNumberFormat('dd/mm/yyyy');
   if (PREVIA_ALT_.length) sh.getRange(2, 63, Math.min(PREVIA_ALT_.length, 399), 3).setValues(PREVIA_ALT_.slice(0, 399));
@@ -428,7 +428,7 @@ function aplicarAlternativas_(sh) {
     for (var c = 0; c < 7; c++) {
       var L = colLetra_(2 + c), cel = sh.getRange(x.r, 3 + c), f = cel.getFormula();
       if (!f) continue;
-      var interno = desembrulharAlt_(f).replace(/^=/, ''), usados = antes.length ? antes.map(function (q) { return 'COUNTIF(' + L + q + ',"*(Ref: *")'; }).join('+') : '0';
+      var interno = desembrulharAlt_(f).replace(/^=/, ''), usados = antes.length ? antes.map(function (q) { return 'COUNTIF(' + L + q + ',"*(Ref)")'; }).join('+') : '0';
       var nw = '=LET(' + MARCA_ALT_ + ',(' + interno + '),IF(' + MARCA_ALT_ + '="PENDENTE",IFERROR(INDEX(FILTER($BM$2:$BM$400,$BK$2:$BK$400=' + L + '$2,REGEXMATCH($BL$2:$BL$400,"' + x.pad + '")),1+' + usados + '),"PENDENTE"),' + MARCA_ALT_ + '))';
       var fin = localizarFormula_(nw);
       if (fin !== f) { cel.setFormula(fin); n++; }
