@@ -146,6 +146,7 @@ function PREVIA_CAL(datas, tick) {
       var puro = a[2].replace(/ \(Ref\)$/, '');
       if (cb.indexOf(puro) < 0 && cb.indexOf(a[2]) < 0) cb.push(a[2]);
     });
+    if (vagasCb === '' && cb.length) vagasCb = cb.length; /* título sem nº de vagas: vale a quantidade de militares do dia (2 = 1ª e última posição) */
     function pega(l, n) { var o = []; for (var i = 0; i < n; i++) o.push(l[i] || ''); return o; }
     linhas.push(linha.concat(pega(p12, 2), pega(p24, 3), pega(ctrl, 3), pega(cb, 4), [vagasCb]));
   });
@@ -340,7 +341,7 @@ function zeroNumerico_(f) { return f.replace(/FILTER\(\s*nomes\s*([,;])\s*valore
 
 /* "0" verde = militar de serviço em outra escala no dia: não conta nesta escala (a lista vem do script, colunas BO:BP) */
 function excluirVerdes_(f) {
-  if (/IMPORTRANGE/i.test(f) && f.indexOf('$BR$2') < 0) { /* Sgt Dia / Manobreiro: lista de "0" verdes dos arquivos externos (BQ:BR, gravada na atualização dos externos) */
+  if (/IMPORTRANGE/i.test(f) && /ARRAYFORMULA\(IF\(g=/.test(f) && f.indexOf('$BR$2') < 0) { /* só o Manobreiro (fórmula com gm): nos demais arquivos o verde é serviço normal */ /* Sgt Dia / Manobreiro: lista de "0" verdes dos arquivos externos (BQ:BR, gravada na atualização dos externos) */
     var mc = /=([A-Z]+)\$2\)/.exec(f), col = mc ? mc[1] : 'C';
     f = f.replace(/FILTER\(\s*n\s*([,;])\s*ISNUMBER\(v\)\*\(v=0\)\s*\)/g, function (m, sp) {
       return 'FILTER(n' + sp + ' ISNUMBER(v)*(v=0)*ISNA(MATCH(TRIM(n)' + sp + ' IFERROR(FILTER($BR$2:$BR$600' + sp + ' $BQ$2:$BQ$600=' + col + '$2)' + sp + ' "")' + sp + ' 0)))';
