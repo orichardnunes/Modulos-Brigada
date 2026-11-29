@@ -116,6 +116,7 @@ function PREVIA_CAL(datas, tick) {
       if (B.gac && B.gac[dia]) imbFlag = true;
     });
     PREVIA_IMB_.push([serialData_(d), imbFlag || imbNomes.length > 0, imbNomes.length ? imbNomes.join(' / ') : (imbFlag ? 'PENDENTE' : 'X')]);
+    var altIni = PREVIA_ALT_.length;
     alternativasDia_(ctx, d);
     var p12 = [], p24 = [], ctrl = [], cb = [], vagasCb = '', temPomn = false;
     if (G) {
@@ -138,6 +139,13 @@ function PREVIA_CAL(datas, tick) {
       });
     }
     if (G && !temPomn) { p12 = ['X', 'X']; p24 = ['X', 'X', 'X']; ctrl = ['X', 'X', 'X']; } /* o mês não tem a escala de PoMN (portões e controle de acesso): X, e não PENDENTE */
+    /* CB DIA: vaga sem militar na grade é ocupada por quem está marcado (0 verde + anotação "Cb Dia") nesse dia: "NOME (Ref)" */
+    var nvg = vagasCb !== '' && !isNaN(Number(vagasCb)) ? Number(vagasCb) : CFG.CB_DIA_PADRAO;
+    PREVIA_ALT_.slice(altIni).forEach(function (a) {
+      if (cb.length >= nvg || !/^CB DIA/.test(a[1])) return;
+      var puro = a[2].replace(/ \(Ref\)$/, '');
+      if (cb.indexOf(puro) < 0 && cb.indexOf(a[2]) < 0) cb.push(a[2]);
+    });
     function pega(l, n) { var o = []; for (var i = 0; i < n; i++) o.push(l[i] || ''); return o; }
     linhas.push(linha.concat(pega(p12, 2), pega(p24, 3), pega(ctrl, 3), pega(cb, 4), [vagasCb]));
   });
@@ -238,29 +246,35 @@ function layoutPrevia_(datas) {
 
 /** grava (por script, que tem permissão total) a tabela por dia e as trocas internas nas colunas ocultas L:AE e AG:AJ */
 function atualizarTabelasInternas_(sh) {
+  garantirGradePrevia_(sh);
   var datas = datasPrevia_(sh), cal = PREVIA_CAL([datas], 0), trc = PREVIA_TROCAS([datas], 0);
   sh.getRange(2, 12, cal.length, cal[0].length).setValues(cal);
   sh.getRange('AG2:AJ300').clearContent();
   sh.getRange(2, 33, trc.length, 4).setValues(trc);
   sh.getRange('BC2:BE8').setValues(layoutPrevia_(datas));
-  if (sh.getMaxColumns() < 70) { sh.insertColumnsAfter(sh.getMaxColumns(), 70 - sh.getMaxColumns()); sh.hideColumns(58, 13); }
   sh.getRange('BG1:BI1').setValues([['Imbuhy: data', 'Serviço do 21º GAC (laranja)', 'Imbuhy: quem / PENDENTE / X']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BG2:BG8').setNumberFormat('dd/mm/yyyy');
   if (PREVIA_IMB_.length) sh.getRange(2, 59, PREVIA_IMB_.length, 3).setValues(PREVIA_IMB_);
   sh.getRange('BK1:BM1').setValues([['Em outra escala: data', 'Escala da anotação', 'Militar (Ref)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
-  sh.getRange('BK2:BM400').clearContent();
+  sh.getRange('BK2:BM200').clearContent(); /* 2..200 = internas; 201..400 = arquivos externos */
   sh.getRange('BK2:BK400').setNumberFormat('dd/mm/yyyy');
   sh.getRange('BO1:BP1').setValues([['"0" verde: data', 'Militar em outra escala (não conta)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BO2:BP600').clearContent();
   sh.getRange('BO2:BO600').setNumberFormat('dd/mm/yyyy');
   if (PREVIA_VERDE_.length) sh.getRange(2, 67, Math.min(PREVIA_VERDE_.length, 599), 2).setValues(PREVIA_VERDE_.slice(0, 599));
-  if (PREVIA_ALT_.length) sh.getRange(2, 63, Math.min(PREVIA_ALT_.length, 399), 3).setValues(PREVIA_ALT_.slice(0, 399));
+  if (PREVIA_ALT_.length) sh.getRange(2, 63, Math.min(PREVIA_ALT_.length, 199), 3).setValues(PREVIA_ALT_.slice(0, 199));
   carimboPrevia_(sh);
 }
 
 var CABECALHO_CAL_ = ['Data', 'QG: CMT GD (laranja)', 'QG: CB GD (laranja)', 'QG: GD (laranja)', 'QG: Mot POMN (laranja)', 'QG: Of Dia (laranja)', 'Dia vermelho (Grad)',
   'Dia vermelho (Cndt)', 'Portão 12h #1', 'Portão 12h #2', 'Portão 24h #1', 'Portão 24h #2', 'Portão 24h #3', 'Controle #1', 'Controle #2', 'Controle #3',
   'CB DIA #1 (mais antigo)', 'CB DIA #2', 'CB DIA #3', 'CB DIA #4', 'CB DIA: vagas do dia'];
+
+/** a prévia precisa de 70 colunas (auxiliares até BR) e 600 linhas ANTES de qualquer fórmula/tabela que as use (referência fora da grade vira #REF! e a linha fica PENDENTE) */
+function garantirGradePrevia_(sh) {
+  if (sh.getMaxColumns() < 70) { var de = sh.getMaxColumns(); sh.insertColumnsAfter(de, 70 - de); sh.hideColumns(Math.max(12, de + 1), 70 - Math.max(11, de)); }
+  if (sh.getMaxRows() < 600) sh.insertRowsAfter(sh.getMaxRows(), 600 - sh.getMaxRows());
+}
 
 /** títulos, formato de data e aviso nas colunas ocultas (L:BE); só apresentação, não altera os dados */
 function formatarAuxPrevia_(sh) {
@@ -406,9 +420,12 @@ function preencherCbDia_(sh) {
     var pos = posicaoCbDia_(v[r][1] || v[r][0]);
     if (!pos) continue;
     for (var c = 0; c < 7; c++) {
-      var L = colLetra_(2 + c), K = 'MATCH(' + L + '$2,$L$2:$L$8,0)';
-      var f = '=IFERROR(LET(k,' + K + ',nm,INDEX($' + cols[pos - 1] + '$2:$' + cols[pos - 1] + '$8,k),vg,INDEX($AF$2:$AF$8,k),' +
-        'IF(nm<>"",nm,IF(vg<>"",IF(' + pos + '<=vg,"PENDENTE","X"),IF(INDEX($AB$2:$AB$8,k)="","PENDENTE","X")))),"PENDENTE")';
+      var L = colLetra_(2 + c), K = 'MATCH(' + L + '$2,$L$2:$L$8,0)', R = function (col) { return 'INDEX($' + col + '$2:$' + col + '$8,k)'; };
+      var antigo = 'IF(nm<>"",nm,IF(vg<>"",IF(' + pos + '<=vg,"PENDENTE","X"),IF(' + R('AB') + '="","PENDENTE","X")))', corpo;
+      if (pos === 2) corpo = 'IF(vg=2,"X",LET(nm,' + R('AC') + ',' + antigo + '))'; /* com só 2 CB DIA: o 1º fica na primeira posição, o 2º na última e a do meio fica X */
+      else if (pos === 3) corpo = 'IF(vg=2,LET(nm,' + R('AC') + ',IF(nm<>"",nm,"PENDENTE")),LET(nm,' + R('AD') + ',' + antigo + '))';
+      else corpo = 'LET(nm,' + R(cols[pos - 1]) + ',' + antigo + ')';
+      var f = '=IFERROR(LET(k,' + K + ',vg,INDEX($AF$2:$AF$8,k),' + corpo + '),"PENDENTE")';
       sh.getRange(r + 1, 3 + c).setFormula(localizarFormula_(f));
     }
     n++;
@@ -440,7 +457,7 @@ function desembrulharAlt_(f) {
 /** {pad, sem, x} para um rótulo de linha da prévia: apelidos conhecidos; senão o rótulo inteiro e as 2 primeiras palavras */
 function padraoLinha_(rot) {
   var t = semAcento_(rot).replace(/\([^)]*\)/g, ' ').replace(/[^A-Z0-9 \/\-]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (t.length < 3) return null;
+  if (t.length < 3 || /^CB DIA/.test(t)) return null; /* CB DIA: as vagas já são completadas pela tabela da prévia (AB:AE) */
   var orig = semAcento_(rot).replace(/\s+/g, ' ').trim();
   for (var k = 0; k < ALTERNATIVAS_ALIAS_.length; k++) if (ALTERNATIVAS_ALIAS_[k][0].test(orig) || ALTERNATIVAS_ALIAS_[k][0].test(t)) return { pad: ALTERNATIVAS_ALIAS_[k][1], sem: ALTERNATIVAS_ALIAS_[k][2].sem || '', x: !!ALTERNATIVAS_ALIAS_[k][2].x };
   var alt = {}, p = t.split(' ');
@@ -483,6 +500,7 @@ function aplicarAlternativas_(sh) {
 
 /** Troca as referências às abas CAL/TROCAS/ESCALADOS_CACHE por fórmulas locais. Devolve {alteradas, externas[]}. */
 function migrarPrevia_(sh) {
+  garantirGradePrevia_(sh);
   var lr = sh.getLastRow(), forms = sh.getRange(1, 1, lr, 9).getFormulas(), alteradas = 0, externas = {};
   for (var r = 0; r < forms.length; r++) {
     var novos = forms[r].slice(), mudou = false;

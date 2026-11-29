@@ -186,14 +186,19 @@ function lerOfDia_(dt) {
   return { loc: loc, D: D, pessoas: pessoas, cor21: cor21, corQG: corQG };
 }
 
-var EXT_VERDES_ = [], EXT_SER_ = 0;
+var EXT_VERDES_ = [], EXT_ALT_ = [], EXT_SER_ = 0;
 /** "0" do arquivo externo; o "0" VERDE (serviço em outra escala) não conta e é registrado em EXT_VERDES_ (colunas BQ:BR da prévia) */
 function zerosExt_(X, listaPessoas, preservarCores) {
   var c = X.loc.col, out = [], verde = '#00ff00';
   listaPessoas.forEach(function (p) {
     if (!(X.D.vals[p.r][c] === 0 || X.D.vals[p.r][c] === '0')) return;
     var bg = String(X.D.bgs[p.r][c]).toLowerCase();
-    if (bg === verde && (!preservarCores || preservarCores.indexOf(bg) < 0)) { EXT_VERDES_.push([EXT_SER_, p.nome]); return; }
+    if (bg === verde && (!preservarCores || preservarCores.indexOf(bg) < 0)) {
+      EXT_VERDES_.push([EXT_SER_, p.nome]);
+      var chv = chaveEscalaNota_(X.D.notes[p.r][c]); /* anotação = escala onde o militar está de serviço: completa essa escala na prévia */
+      if (chv) EXT_ALT_.push([EXT_SER_, chv, p.nome + ' (Ref)']);
+      return;
+    }
     out.push(p);
   });
   return out;
@@ -218,6 +223,7 @@ function datasPrevia_(sh) {
 function tabelasExternas_(datas) {
   var of = [], trc = [], at = [], mt = [], avisos = [];
   EXT_VERDES_ = [];
+  EXT_ALT_ = [];
   datas.forEach(function (dt) {
     var s = serialData_(dt), unid = '', qg = '';
     EXT_SER_ = s;
@@ -264,7 +270,7 @@ function tabelasExternas_(datas) {
     if (!MT) avisos.push('Motorista (garagem): aba de ' + fmtData_(dt) + ' não encontrada no arquivo.');
     mt.push([s, MT ? MT.dia : '', MT ? MT.pomn : '']);
   });
-  return { of: of, trc: trc, at: at, mt: mt, avisos: avisos, verdes: EXT_VERDES_.slice(0, 599) };
+  return { of: of, trc: trc, at: at, mt: mt, avisos: avisos, verdes: EXT_VERDES_.slice(0, 599), alt: EXT_ALT_.slice(0, 199) };
 }
 
 function escreverTabelasExternas_(sh, tabelas) {
@@ -280,6 +286,8 @@ function escreverTabelasExternas_(sh, tabelas) {
   sh.getRange('BQ2:BR600').clearContent();
   sh.getRange('BQ2:BQ600').setNumberFormat('dd/mm/yyyy');
   if (tabelas.verdes && tabelas.verdes.length) sh.getRange(2, 69, tabelas.verdes.length, 2).setValues(tabelas.verdes);
+  sh.getRange('BK201:BM400').clearContent(); /* candidatos vindos dos arquivos externos (os das abas desta planilha ficam em BK2:BM200) */
+  if (tabelas.alt && tabelas.alt.length) sh.getRange(201, 63, tabelas.alt.length, 3).setValues(tabelas.alt);
   var lim = sh.getRange(E.TRC.data + '2:' + E.TRC.tag + '300');
   lim.clearContent();
   if (tabelas.trc.length) sh.getRange(E.TRC.data + '2:' + E.TRC.tag + (1 + tabelas.trc.length)).setValues(tabelas.trc);
@@ -363,7 +371,12 @@ function lerMot_(dt) {
     B.pessoas.forEach(function (p) {
       var c = v[p.r][B.col];
       if (c === undefined) return;
-      if ((c === 0 || String(c).trim() === '0') && String(D.bgs[p.r][B.col]).toLowerCase() === '#00ff00') { EXT_VERDES_.push([EXT_SER_, dispGrad_(p.grad, p.nome)]); return; }
+      if ((c === 0 || String(c).trim() === '0') && String(D.bgs[p.r][B.col]).toLowerCase() === '#00ff00') {
+        var nmv = dispGrad_(p.grad, p.nome), chv = chaveEscalaNota_(D.notes[p.r][B.col]);
+        EXT_VERDES_.push([EXT_SER_, nmv]);
+        if (chv) EXT_ALT_.push([EXT_SER_, chv, nmv + ' (Ref)']);
+        return;
+      }
       var t = String(c).trim();
       if (c === 0 || t === '0') { if (!zero) zero = p; }
       else if (t !== '' && t !== '***' && semAcento_(t) !== 'X' && isNaN(Number(t.replace(',', '.')))) { if (!subst) subst = t.replace(/\s+/g, ' '); }
@@ -460,6 +473,7 @@ function escreverPermissoes_(sh) {
 
 /** Atualiza uma aba de prévia: tabelas (Of Dia e trocas) e, opcionalmente, as fórmulas dos blocos externos. */
 function atualizarExternosPrevia_(sh, comFormulas) {
+  garantirGradePrevia_(sh);
   var datas = datasPrevia_(sh), tab = tabelasExternas_(datas), res = { n: 0, avisos: [] };
   if (comFormulas) res = gerarFormulasExternas_(sh, datas);
   escreverTabelasExternas_(sh, tab);
