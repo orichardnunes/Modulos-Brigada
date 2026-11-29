@@ -61,10 +61,24 @@ function dadosAba_(sh) {
 /** serial da data -> índice (0-based) da coluna, a partir da linha de cabeçalho com os números dos dias */
 function mapaColunas_(hdr, primeiraCol, mes, ano) {
   var map = {}, idx1 = -1, j, v, temData = false;
+  var doMes = true, achou1 = false;
   for (j = primeiraCol; j < hdr.length; j++) {
-    if (hdr[j] instanceof Date) { temData = true; var sd = serialData_(hdr[j]); if (!(sd in map)) map[sd] = j; }
+    if (hdr[j] instanceof Date) {
+      temData = true;
+      if (!achou1 && hdr[j].getDate() === 1) { achou1 = true; doMes = hdr[j].getMonth() === mes && hdr[j].getFullYear() === ano; } /* o dia 1 do cabeçalho tem de ser do mês da aba */
+      var sd = serialData_(hdr[j]); if (!(sd in map)) map[sd] = j;
+    }
   }
-  if (temData) return map; /* cabeçalho com datas de verdade */
+  if (temData && doMes) return map; /* cabeçalho com datas de verdade */
+  if (temData) { /* aba copiada do mês anterior: as datas do cabeçalho não foram atualizadas (só aparece o nº do dia); vale o nº do dia */
+    map = {};
+    var i1 = -1;
+    for (j = primeiraCol; j < hdr.length && i1 < 0; j++) { var dn = hdr[j] instanceof Date ? hdr[j].getDate() : Number(hdr[j]); if (hdr[j] !== '' && dn === 1) i1 = j; }
+    if (i1 < 0) return map;
+    for (j = i1; j < hdr.length && hdr[j] !== ''; j++) map[serialData_(new Date(ano, mes, 1 + (j - i1)))] = j; /* colunas seguidas, a partir do dia 1 */
+    for (j = i1 - 1; j >= primeiraCol && hdr[j] !== ''; j--) map[serialData_(new Date(ano, mes, 1 + (j - i1)))] = j;
+    return map;
+  }
   for (j = primeiraCol; j < hdr.length; j++) { v = Number(hdr[j]); if (hdr[j] !== '' && v === 1) { idx1 = j; break; } }
   if (idx1 < 0) return map;
   var m = mes, a = ano, ant = 0;
