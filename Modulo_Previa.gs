@@ -1007,8 +1007,7 @@ function garantirSentinelaDesarmado_(sh) {
   if (!r) return false;
   var linhas = [r], cols = ['BU', 'BV', 'BW', 'BX'];
   for (var q = r; q < lr && linhas.length < 4; q++) { /* q = índice 0-based da linha seguinte */
-    var f1 = sh.getRange(q + 1, 3).getFormula();
-    if (String(v[q][0] || '').trim() || String(v[q][1] || '').trim() || !f1) break;
+    if (String(v[q][0] || '').trim() || String(v[q][1] || '').trim()) break; /* linhas sem rótulo logo abaixo (célula do rótulo mesclada) pertencem à sentinela desarmado, mesmo com texto fixo nos dias */
     linhas.push(q + 1);
   }
   linhas.forEach(function (lin, k) {
