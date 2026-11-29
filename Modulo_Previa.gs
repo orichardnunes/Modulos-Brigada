@@ -16,7 +16,7 @@ var PREVIA_LOC = {
   TRC: { A: 'AG', B: 'AH', C: 'AI' }
 };
 /* supervisor de praia ao Imbuhy: linha-resumo do topo da aba Grad (vinda da Guarnição) e linha própria na prévia, acima de PERMANÊNCIA PNR BRB */
-var IMBUHY_CHAVE_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ANTIGO_ = 'SUPERVISOR DE PRAIA IMBUHY', PREVIA_IMB_ = [], PREVIA_ALT_ = [], PREVIA_VERDE_ = [];
+var IMBUHY_CHAVE_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ = 'SUPERVISOR DE PRAIA AO IMBUHY', IMBUHY_ROTULO_ANTIGO_ = 'SUPERVISOR DE PRAIA IMBUHY', PREVIA_IMB_ = [], PREVIA_ALT_ = [], PREVIA_VERDE_ = [], PREVIA_DES_ = [];
 var PREVIA_COR = { PORTAO12: '#a4c2f4', PORTAO24: '#1c4587', CAB_NORMAL: '#cccccc', CAB_VERMELHO: '#cc0000' };
 
 /* ============================================================ FUNÇÕES PERSONALIZADAS */
@@ -100,6 +100,7 @@ function PREVIA_CAL(datas, tick) {
   PREVIA_IMB_ = [];
   PREVIA_ALT_ = [];
   PREVIA_VERDE_ = [];
+  PREVIA_DES_ = [];
   achatar_(datas).forEach(function (d) {
     if (!(d instanceof Date)) return;
     var dia = d.getDate(), G = carregarAbaPrevia_(ctx, d, CFG.TIPO_GRAD), C = carregarAbaPrevia_(ctx, d, CFG.TIPO_CNDT);
@@ -117,6 +118,7 @@ function PREVIA_CAL(datas, tick) {
     });
     PREVIA_IMB_.push([serialData_(d), imbFlag || imbNomes.length > 0, imbNomes.length ? imbNomes.join(' / ') : (imbFlag ? 'PENDENTE' : 'X')]);
     var altIni = PREVIA_ALT_.length;
+    if (G) { var ds = desarmadoDia_(ctx, d, G); PREVIA_DES_.push([serialData_(d), ds.req].concat(ds.nomes.slice(0, 4), ['', '', '', ''].slice(0, Math.max(0, 4 - ds.nomes.length)))); }
     alternativasDia_(ctx, d);
     var p12 = [], p24 = [], ctrl = [], cb = [], vagasCb = '', temPomn = false;
     if (G) {
@@ -180,6 +182,32 @@ function alternativasDia_(ctx, d) {
       });
     });
   });
+}
+
+
+/**
+ * SENTINELA (DESARMADO) do dia: [quantos por dia (req), nomes]. Com o bloco "SD GD QG AD/1 DESARMADO" na aba Grad do mês, vale o bloco (req = quantidade
+ * mais comum de "0" por dia no mês: 3 em dezembro, 1 em janeiro); sem o bloco, é o 4º militar do bloco "SD GD QG AD/1" (req = 1).
+ */
+function desarmadoDia_(ctx, d, G) {
+  var dia = d.getDate(), blocoD = null, blocoQ = null;
+  G.blocos.forEach(function (B) {
+    var t = semAcento_(B.titulo).replace(/\s+/g, ' ').trim();
+    if (/^SD GD QG AD\/1 DESARMADO/.test(t)) { if (!blocoD) blocoD = B; }
+    else if (/^SD GD QG AD\/1/.test(t)) { if (!blocoQ) blocoQ = B; }
+  });
+  if (blocoD) {
+    var chave = 'des|' + d.getFullYear() + '|' + d.getMonth();
+    if (ctx[chave] == null) {
+      var cont = {}, melhor = 1, nm = 0;
+      for (var x = 1; x <= G.nDias; x++) { var q = zerosValidos_(G, blocoD, x).length; if (q) cont[q] = (cont[q] || 0) + 1; }
+      Object.keys(cont).forEach(function (q) { if (cont[q] > nm || (cont[q] === nm && Number(q) > melhor)) { nm = cont[q]; melhor = Number(q); } });
+      ctx[chave] = melhor;
+    }
+    return { req: ctx[chave], nomes: zerosValidos_(G, blocoD, dia).map(function (z) { return z.nome; }) };
+  }
+  var z4 = blocoQ ? zerosValidos_(G, blocoQ, dia) : [];
+  return { req: 1, nomes: z4.length > 3 ? [z4[3].nome] : [] };
 }
 
 /**
@@ -259,6 +287,10 @@ function atualizarTabelasInternas_(sh) {
   sh.getRange('BK1:BM1').setValues([['Em outra escala: data', 'Escala da anotação', 'Militar (Ref)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BK2:BM200').clearContent(); /* 2..200 = internas; 201..400 = arquivos externos */
   sh.getRange('BK2:BK400').setNumberFormat('dd/mm/yyyy');
+  sh.getRange('BS1:BX1').setValues([['Sentinela desarmado: data', 'Quantos por dia', 'Militar 1', 'Militar 2', 'Militar 3', 'Militar 4']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
+  sh.getRange('BS2:BX8').clearContent();
+  sh.getRange('BS2:BS8').setNumberFormat('dd/mm/yyyy');
+  if (PREVIA_DES_.length) sh.getRange(2, 71, Math.min(PREVIA_DES_.length, 7), 6).setValues(PREVIA_DES_.slice(0, 7));
   sh.getRange('BO1:BP1').setValues([['"0" verde: data', 'Militar em outra escala (não conta)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BO2:BP600').clearContent();
   sh.getRange('BO2:BO600').setNumberFormat('dd/mm/yyyy');
@@ -273,7 +305,7 @@ var CABECALHO_CAL_ = ['Data', 'QG: CMT GD (laranja)', 'QG: CB GD (laranja)', 'QG
 
 /** a prévia precisa de 70 colunas (auxiliares até BR) e 600 linhas ANTES de qualquer fórmula/tabela que as use (referência fora da grade vira #REF! e a linha fica PENDENTE) */
 function garantirGradePrevia_(sh) {
-  if (sh.getMaxColumns() < 70) { var de = sh.getMaxColumns(); sh.insertColumnsAfter(de, 70 - de); sh.hideColumns(Math.max(12, de + 1), 70 - Math.max(11, de)); }
+  if (sh.getMaxColumns() < 76) { var de = sh.getMaxColumns(); sh.insertColumnsAfter(de, 76 - de); sh.hideColumns(Math.max(12, de + 1), 76 - Math.max(11, de)); }
   if (sh.getMaxRows() < 600) sh.insertRowsAfter(sh.getMaxRows(), 600 - sh.getMaxRows());
 }
 
@@ -292,10 +324,10 @@ function formatarAuxPrevia_(sh) {
 }
 
 function instalarAuxPrevia_(sh) {
-  var precisa = 70 - sh.getMaxColumns();
+  var precisa = 76 - sh.getMaxColumns();
   if (precisa > 0) sh.insertColumnsAfter(sh.getMaxColumns(), precisa);
-  sh.getRange(1, 10, sh.getMaxRows(), 61).clearContent(); /* limpa colunas auxiliares (J:BR), inclusive restos de versões antigas */
-  sh.hideColumns(12, 59);
+  sh.getRange(1, 10, sh.getMaxRows(), 67).clearContent(); /* limpa colunas auxiliares (J:BX), inclusive restos de versões antigas */
+  sh.hideColumns(12, 65);
   atualizarTabelasInternas_(sh);
   formatarAuxPrevia_(sh);
 }
@@ -966,31 +998,26 @@ function garantirLinhaImbuhy_(sh) {
   return true;
 }
 
-/** SENTINELA (DESARMADO): se a aba Grad do mês tem o bloco "SD GD QG AD/1 DESARMADO", a linha lê o 1º militar desse bloco; sem o bloco, continua sendo o 4º do bloco "SD GD QG AD/1".
- *  A escolha é feita dia a dia pela fórmula (a semana pode atravessar a virada do mês), então a prévia acompanha a criação/exclusão da escala sem intervenção. */
+/** SENTINELA (DESARMADO): uma linha por militar do dia (a linha do rótulo e as linhas em branco logo abaixo, até 4). A quantidade por dia vem da aba Grad do mês
+ *  (bloco "SD GD QG AD/1 DESARMADO": 3 em dezembro, 1 em janeiro; sem o bloco, o 4º do "SD GD QG AD/1"); linhas além da quantidade do dia ficam X, e faltando militar fica PENDENTE.
+ *  Dia a dia (a semana pode atravessar a virada do mês), então a prévia acompanha sem intervenção. */
 function garantirSentinelaDesarmado_(sh) {
   var lr = sh.getLastRow(), v = sh.getRange(1, 1, lr, 2).getValues(), r = 0;
   for (var i = 0; i < lr; i++) if (/^SENTINELA\s*\(DESARMADO\)/.test(semAcento_(String(v[i][1] || '')).replace(/\s+/g, ' ').trim())) { r = i + 1; break; }
   if (!r) return false;
-  var L = 'SUBSTITUTE(ADDRESS(1,5+k,4),"1","")';
-  for (var c = 0; c < 7; c++) {
-    var col = colLetra_(2 + c);
-    var f = '=IFERROR(LET(d,' + col + '$2,' +
-      'aba,CHOOSE(MONTH(d),"Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez")&" Grad",' +
-      'k,INDEX($BD$2:$BD$8,MATCH(d,$BC$2:$BC$8,0)),letraE,' + L + ',col,DAY(d)+5+k,' +
-      'colE,INDIRECT("\'"&aba&"\'!"&letraE&":"&letraE),' +
-      'ehLaranja,INDEX($O$2:$O$8,MATCH(d,$L$2:$L$8,0)),' +
-      'IF(NOT(ehLaranja),"X",LET(' +
-      'lblD,IFERROR(MATCH("SD GD QG AD/1 DESARMADO",colE,0),0),' +
-      'lbl,IF(lblD>0,lblD,MATCH("SD GD QG AD/1",colE,0)),pos,IF(lblD>0,1,4),' +
-      'faixa,INDIRECT("\'"&aba&"\'!"&letraE&(lbl+2)&":"&letraE&(lbl+61)),' +
-      'fim,IFERROR(MATCH(TRUE,ARRAYFORMULA(faixa=""),0),60)-1,' +
-      'nomes,INDIRECT("\'"&aba&"\'!"&letraE&(lbl+2)&":"&letraE&(lbl+1+fim)),' +
-      'valores,INDIRECT("\'"&aba&"\'!"&ADDRESS(lbl+2,col)&":"&ADDRESS(lbl+1+fim,col)),' +
-      'nomeGrade,IF(COUNTIF(valores,0)<pos,"",INDEX(FILTER(nomes,ISNUMBER(valores)*(valores=0)),pos)),' +
-      'IF(nomeGrade="","PENDENTE",IFERROR(INDEX($AI$2:$AI$407,MATCH(1,ARRAYFORMULA(($AG$2:$AG$407=d)*($AH$2:$AH$407=TRIM(nomeGrade))),0)),nomeGrade)))))' +
-      ',"PENDENTE")';
-    sh.getRange(r, 3 + c).setFormula(localizarFormula_(excluirVerdes_(f)));
+  var linhas = [r], cols = ['BU', 'BV', 'BW', 'BX'];
+  for (var q = r; q < lr && linhas.length < 4; q++) { /* q = índice 0-based da linha seguinte */
+    var f1 = sh.getRange(q + 1, 3).getFormula();
+    if (String(v[q][0] || '').trim() || String(v[q][1] || '').trim() || !f1) break;
+    linhas.push(q + 1);
   }
+  linhas.forEach(function (lin, k) {
+    for (var c = 0; c < 7; c++) {
+      var L = colLetra_(2 + c);
+      var f = '=IFERROR(LET(d,' + L + '$2,i,MATCH(d,$BS$2:$BS$8,0),lar,INDEX($O$2:$O$8,MATCH(d,$L$2:$L$8,0)),req,INDEX($BT$2:$BT$8,i),nm,INDEX($' + cols[k] + '$2:$' + cols[k] + '$8,i),' +
+        'IF(NOT(lar),"X",IF(nm<>"",nm,IF(' + (k + 1) + '<=req,"PENDENTE","X")))),"PENDENTE")';
+      sh.getRange(lin, 3 + c).setFormula(localizarFormula_(f));
+    }
+  });
   return true;
 }
