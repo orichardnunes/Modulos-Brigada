@@ -492,10 +492,14 @@ var ALTERNATIVAS_ALIAS_ = [
 var MARCA_ALT_ = 'orig_alt';
 
 function desembrulharAlt_(f) {
-  if (f.indexOf('=LET(' + MARCA_ALT_ + ',(') !== 0) return f;
-  var i = f.lastIndexOf('IF(' + MARCA_ALT_ + '="PENDENTE"'), i2 = f.lastIndexOf('IF(OR(' + MARCA_ALT_ + '="PENDENTE"');
-  i = Math.max(i, i2);
-  return i < 0 ? f : f.substring(('=LET(' + MARCA_ALT_ + ',(').length, i - 2);
+  /* a fórmula lida pode vir com ";" (planilha em português) ou ","; desfaz todas as camadas (versões antigas empilhavam uma a cada atualização) */
+  var re = /^=LET\(orig_alt[,;]\(/;
+  while (re.test(f)) {
+    var ini = re.exec(f)[0].length, i = Math.max(f.lastIndexOf('IF(' + MARCA_ALT_ + '="PENDENTE"'), f.lastIndexOf('IF(OR(' + MARCA_ALT_ + '="PENDENTE"'));
+    if (i < ini) break;
+    f = '=' + f.substring(ini, i - 2);
+  }
+  return f;
 }
 
 /** {pad, sem, x} para um rótulo de linha da prévia: apelidos conhecidos; senão o rótulo inteiro e as 2 primeiras palavras */
