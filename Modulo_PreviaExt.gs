@@ -209,8 +209,8 @@ function zerosExt_(X, listaPessoas, verdeOutra) {
     var bg = String(X.D.bgs[p.r][c]).toLowerCase();
     if (verdeOutra && bg === verde) { /* só no Manobreiro o verde = serviço em outra escala (nos demais arquivos é serviço normal) */
       EXT_VERDES_.push([EXT_SER_, p.nome]);
-      var chv = chaveEscalaNota_(X.D.notes[p.r][c]); /* anotação = escala onde o militar está de serviço: completa essa escala na prévia */
-      if (chv) EXT_ALT_.push([EXT_SER_, chv, p.nome + ' (Ref)']);
+      var dnx = dividirNotaOutraEscala_(X.D.notes[p.r][c]); /* anotação = escala onde o militar está de serviço ("ESCALA" ou "ESCALA - NOME" de quem assumiu) */
+      if (dnx.chave) EXT_ALT_.push([EXT_SER_, dnx.chave, (dnx.quem ? dnx.quem.toUpperCase() : p.nome) + ' (Ref)']);
       return;
     }
     out.push(p);

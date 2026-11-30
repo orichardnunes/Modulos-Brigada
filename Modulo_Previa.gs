@@ -162,6 +162,12 @@ function PREVIA_CAL(datas, tick) {
  */
 function chaveEscalaNota_(t) { return semAcento_(String(t || '')).replace(/\*/g, ' ').replace(/\s+/g, ' ').trim(); }
 
+/** anotação do "0" verde: "ESCALA" ou "ESCALA - NOME" (o militar passou o serviço dessa escala a outro, que é quem a prévia mostra). Devolve {chave, quem}; quem = '' se não houver nome */
+function dividirNotaOutraEscala_(nota) {
+  var t = String(nota || '').replace(/\s+/g, ' ').trim(), m = /^(.*?)\s+[-\u2013\u2014]\s+(.+)$/.exec(t);
+  return m ? { chave: chaveEscalaNota_(m[1]), quem: m[2].trim() } : { chave: chaveEscalaNota_(t), quem: '' };
+}
+
 function alternativasDia_(ctx, d) {
   var dia = d.getDate(), c = colDia_(dia), vistos = {};
   [CFG.TIPO_GRAD, CFG.TIPO_CNDT].forEach(function (tipo) {
@@ -171,11 +177,16 @@ function alternativasDia_(ctx, d) {
       B.rows.forEach(function (R) {
         if (num_(A.vals[R.r][c]) !== 0 || ehAfastLegenda_(A, R.r, c)) return;
         if (String(A.bgs[R.r][c]).toLowerCase() !== A.leg.outra.bg) return;
-        var nota = A.notas[R.r][c], chave = chaveEscalaNota_(nota), nome0 = R.nome.replace(/\s+/g, ' ').trim();
+        var nota = A.notas[R.r][c], dn = dividirNotaOutraEscala_(nota), chave = dn.chave, nome0 = R.nome.replace(/\s+/g, ' ').trim();
         /* qualquer "0" verde (com ou sem anotação): o militar está em outra escala e não conta nesta */
         if (!vistos['v|' + nome0]) { vistos['v|' + nome0] = true; PREVIA_VERDE_.push([serialData_(d), nome0]); }
         if (!chave) return;
-        var nome = nome0, origem = String(B.titulo || '').replace(/\s+/g, ' ').trim(), id = chave + '|' + nome;
+        var nome = nome0;
+        if (dn.quem) { /* "ESCALA - NOME": quem vai de fato para essa escala é o militar citado depois do traço */
+          var tq = resolverNomeNota_(dn.quem, A.chaves, true);
+          nome = tq && tq.nome ? tq.nome.replace(/\s+/g, ' ').trim() : dn.quem.toUpperCase();
+        }
+        var origem = String(B.titulo || '').replace(/\s+/g, ' ').trim(), id = chave + '|' + nome;
         if (vistos[id]) return;
         vistos[id] = true;
         PREVIA_ALT_.push([serialData_(d), chave, nome + ' (Ref)']);
