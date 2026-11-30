@@ -387,7 +387,7 @@ function lerMot_(dt) {
       if (c === undefined) return;
       var t = String(c).trim();
       if (c === 0 || t === '0') { if (!zero) zero = p; }
-      else if (t !== '' && t !== '***' && semAcento_(t) !== 'X' && isNaN(Number(t.replace(',', '.')))) { if (!subst) subst = t.replace(/\s+/g, ' '); }
+      else if (/[A-Za-z\u00C0-\u00FF]{2}/.test(t) && semAcento_(t) !== 'X' && isNaN(Number(t.replace(',', '.')))) { if (!subst) subst = t.replace(/\s+/g, ' '); } /* só texto com letras (nome de quem pegou o serviço); marcas como * ** *** não são militar */
     });
     if (zero) return dispGrad_(zero.grad, zero.nome);
     if (subst) {
