@@ -152,10 +152,12 @@ function lerMano_(dt) {
   if (!loc) return null;
   var D = dadosAba_(loc.sh), pessoas = [], r;
   /* pessoas: linhas com nº de ordem na coluna A; se a aba não numerar, usa o formato antigo (a partir de 2 linhas abaixo do cabeçalho) */
+  var vazias = 0;
   for (r = loc.hdr + 1; r < D.vals.length; r++) {
-    if (!(Number(D.vals[r][0]) > 0)) { if (pessoas.length) break; continue; }
+    if (!(Number(D.vals[r][0]) > 0)) { if (pessoas.length && ++vazias >= 6) break; continue; } /* linha em branco no meio da lista não encerra a leitura (só 6 seguidas sem nº de ordem) */
+    vazias = 0;
     var nome = String(D.vals[r][2]).trim();
-    if (!nome) break;
+    if (!nome) continue;
     pessoas.push({ r: r, nome: dispGrad_(D.vals[r][1], nome) });
   }
   if (!pessoas.length) {
