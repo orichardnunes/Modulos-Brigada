@@ -533,8 +533,8 @@ function aplicarAlternativas_(sh) {
     for (var c = 0; c < 7; c++) {
       var f = fs[c];
       if (!f) continue;
-      var L = colLetra_(2 + c), interno = desembrulharAlt_(f).replace(/^=/, ''), usados = antes.length ? antes.map(function (q) { return 'COUNTIF(' + L + q + ',"*(Ref)")'; }).join('+') : '0';
-      var nw = '=LET(' + MARCA_ALT_ + ',(' + interno + '),IF(' + (x.x ? 'OR(' + MARCA_ALT_ + '="PENDENTE",' + MARCA_ALT_ + '="X")' : MARCA_ALT_ + '="PENDENTE"') + ',IFERROR(INDEX(FILTER($BM$2:$BM$400,$BK$2:$BK$400=' + L + '$2,REGEXMATCH($BL$2:$BL$400,"' + x.pad + '")' + (x.sem ? ',NOT(REGEXMATCH($BL$2:$BL$400,"' + x.sem + '"))' : '') + '),1+' + usados + '),' + MARCA_ALT_ + '),' + MARCA_ALT_ + '))';
+      var L = colLetra_(2 + c), interno = desembrulharAlt_(f).replace(/^=/, ''), ja = antes.length ? ',ISNA(MATCH($BM$2:$BM$400,{' + antes.map(function (q) { return L + q; }).join(',') + '},0))' : ''; /* não repete militar já mostrado nas linhas de cima da mesma escala */
+      var nw = '=LET(' + MARCA_ALT_ + ',(' + interno + '),IF(' + (x.x ? 'OR(' + MARCA_ALT_ + '="PENDENTE",' + MARCA_ALT_ + '="X")' : MARCA_ALT_ + '="PENDENTE"') + ',IFERROR(INDEX(FILTER($BM$2:$BM$400,$BK$2:$BK$400=' + L + '$2,REGEXMATCH($BL$2:$BL$400,"' + x.pad + '")' + (x.sem ? ',NOT(REGEXMATCH($BL$2:$BL$400,"' + x.sem + '"))' : '') + ja + '),1),' + MARCA_ALT_ + '),' + MARCA_ALT_ + '))';
       var fin = localizarFormula_(nw);
       if (fin !== f) { sh.getRange(x.r, 3 + c).setFormula(fin); n++; }
     }
