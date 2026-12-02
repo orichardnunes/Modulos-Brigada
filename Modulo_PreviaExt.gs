@@ -22,7 +22,7 @@ EXT_ANO_SEM_ANO['16EwNWRSbggX2rJQD4Jqw-5DFNaRDVfNRyBuWkMqyZms'] = 2025;
 EXT_ANO_SEM_ANO['1Hy3XYlFacKEutSP4DSuzgtH7WEULxU6s1UpoYNiR8OU'] = 2026;
 var MES_FULL_ = ['JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
 var MES_ABR_ = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
-var PREVIA_EXT = { OF: { data: 'AL', unid: 'AM', qg: 'AN' }, TRC: { data: 'AP', orig: 'AQ', assume: 'AR', tag: 'AS' }, AT: { data: 'AU', at: 'AV', aux: 'AW' }, MT: { data: 'AY', dia: 'AZ', pomn: 'BA' } };
+var PREVIA_EXT = { OF: { data: 'AL', unid: 'AM', qg: 'AN' }, TRC: { data: 'AP', orig: 'AQ', assume: 'AR', tag: 'AS' }, AT: { data: 'AU', at: 'AV', aux: 'AW' }, MT: { data: 'AY', dia: 'AZ', pomn: 'BA' }, SG: { data: 'BZ', s1: 'CA', s2: 'CB' } };
 
 /* ============================================================ ABAS E COLUNAS DOS ARQUIVOS EXTERNOS */
 var CACHE_EXT_ = { ss: {}, dados: {}, mapas: {} };
@@ -237,7 +237,7 @@ function datasPrevia_(sh) {
 }
 
 function tabelasExternas_(datas) {
-  var of = [], trc = [], at = [], mt = [], avisos = [];
+  var of = [], trc = [], at = [], mt = [], sgt = [], avisos = [];
   EXT_VERDES_ = [];
   EXT_ALT_ = [];
   datas.forEach(function (dt) {
@@ -256,14 +256,26 @@ function tabelasExternas_(datas) {
     if (!O) avisos.push('Of Dia: aba/coluna de ' + fmtData_(dt) + ' não encontrada no arquivo.');
     else if (!unid && !qg) avisos.push('Of Dia: nenhum "0" de serviço em ' + fmtData_(dt) + ' (confira as cores da legenda).');
     of.push([s, unid, qg]);
-    var S = lerSgt_(dt);
+    /* Sgt Dia: "0" AMARELO = de serviço; "0" VERDE = de serviço em outra escala (a anotação diz qual; não conta aqui). Outras cores de "0" não contam. */
+    var S = lerSgt_(dt), sg = ['', ''];
     if (S) {
-      var chS = S.pessoas.map(function (p) { return { key: semAcento_(p.nome), nome: p.nome, sub: p.su }; });
-      zerosExt_(S, S.pessoas).forEach(function (p) {
-        var t = trocaExt_(S, p, chS);
-        if (t) trc.push([s, p.nome, t.nome + ' *', 'SGT']);
+      var chS = S.pessoas.map(function (p) { return { key: semAcento_(p.nome), nome: p.nome, sub: p.su }; }), serv = [], cs = S.loc.col;
+      S.pessoas.forEach(function (p) {
+        var v0 = S.D.vals[p.r][cs];
+        if (!(v0 === 0 || v0 === '0')) return;
+        var bg = String(S.D.bgs[p.r][cs]).toLowerCase();
+        if (bg === '#ffff00') {
+          var t = trocaExt_(S, p, chS), nome = t ? t.nome + ' *' : p.nome;
+          if (t) trc.push([s, p.nome, t.nome + ' *', 'SGT']);
+          serv.push(nome);
+        } else if (bg === '#00ff00') {
+          var dnS = dividirNotaOutraEscala_(S.D.notes[p.r][cs]);
+          if (dnS.chave) EXT_ALT_.push([s, dnS.chave, (dnS.quem ? dnS.quem.toUpperCase() : p.nome) + ' (Ref)']);
+        }
       });
-    }
+      sg = [serv[0] || '', serv[1] || ''];
+    } else avisos.push('Sgt Dia: aba/coluna de ' + fmtData_(dt) + ' não encontrada no arquivo.');
+    sgt.push([s, sg[0], sg[1]]);
     var M = lerMano_(dt);
     if (M) {
       var chM = M.pessoas.map(function (p) { return { key: semAcento_(p.nome), nome: p.nome, sub: '' }; });
@@ -286,7 +298,7 @@ function tabelasExternas_(datas) {
     if (!MT) avisos.push('Motorista (garagem): aba de ' + fmtData_(dt) + ' não encontrada no arquivo.');
     mt.push([s, MT ? MT.dia : '', MT ? MT.pomn : '']);
   });
-  return { of: of, trc: trc, at: at, mt: mt, avisos: avisos, verdes: EXT_VERDES_.slice(0, 599), alt: EXT_ALT_.slice(0, 199) };
+  return { of: of, trc: trc, at: at, mt: mt, avisos: avisos, sgt: sgt, verdes: EXT_VERDES_.slice(0, 599), alt: EXT_ALT_.slice(0, 199) };
 }
 
 function escreverTabelasExternas_(sh, tabelas) {
@@ -298,6 +310,9 @@ function escreverTabelasExternas_(sh, tabelas) {
   sh.getRange(E.MT.data + '2:' + E.MT.pomn + '8').setValues(tabelas.mt);
   sh.getRange(E.OF.data + '2:' + E.OF.qg + '8').setValues(tabelas.of);
   sh.getRange(E.AT.data + '2:' + E.AT.aux + '8').setValues(tabelas.at);
+  sh.getRange('BZ1:CB1').setValues([['Sgt Dia: data', 'Sgt Dia 1ª/2ª BO', 'Sgt Dia BIA C/DMSF']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
+  sh.getRange('BZ2:BZ8').setNumberFormat('dd/mm/yyyy');
+  sh.getRange('BZ2:CB8').setValues(tabelas.sgt);
   sh.getRange('BQ1:BR1').setValues([['"0" verde (externos): data', 'Militar em outra escala (não conta)']]).setFontWeight('bold').setBackground('#e8eaed').setWrap(true);
   sh.getRange('BQ2:BR600').clearContent();
   sh.getRange('BQ2:BQ600').setNumberFormat('dd/mm/yyyy');
@@ -330,9 +345,9 @@ function colDiaFx_(loc) {
   return '(MATCH(1,INDEX(dados,' + (loc.hdr + 1) + ',0),0)' + (off ? (off > 0 ? '+' : '') + off : '') + ')';
 }
 
-function fxSgt_(S, colLetra, posicao) { /* os 2 sargentos do dia, em ordem de antiguidade (ordem das linhas), independente da SU */
-  return '=IFERROR(LET(dados,' + importExt_(EXT.SGT, S.loc.sh) + ',v,INDEX(dados,0,' + colDiaFx_(S.loc) + '),n,INDEX(dados,0,2),' +
-    'f,FILTER(n,ISNUMBER(v)*(v=0)),nome,TRIM(INDEX(f,' + posicao + ')),' + fxTroca_(colLetra) + '),"PENDENTE")';
+function fxSgt_(S, colLetra, posicao) { /* os 2 sargentos do dia (zeros amarelos, em ordem de antiguidade), lidos por script na tabela oculta BZ:CB */
+  var E = PREVIA_EXT.SG, c = posicao === 1 ? E.s1 : E.s2, rng = '$' + c + '$2:$' + c + '$8', idx = 'INDEX(' + rng + ',MATCH(' + colLetra + '$2,$' + E.data + '$2:$' + E.data + '$8,0))';
+  return '=IFERROR(IF(' + idx + '="","PENDENTE",' + idx + '),"PENDENTE")';
 }
 
 function fxGradNome_(colGrad, colNome) { /* fragmento de LET: define g, gm e n (nomes com graduação padronizada) */

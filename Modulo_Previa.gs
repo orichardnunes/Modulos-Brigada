@@ -316,7 +316,7 @@ var CABECALHO_CAL_ = ['Data', 'QG: CMT GD (laranja)', 'QG: CB GD (laranja)', 'QG
 
 /** a prévia precisa de 70 colunas (auxiliares até BR) e 600 linhas ANTES de qualquer fórmula/tabela que as use (referência fora da grade vira #REF! e a linha fica PENDENTE) */
 function garantirGradePrevia_(sh) {
-  if (sh.getMaxColumns() < 76) { var de = sh.getMaxColumns(); sh.insertColumnsAfter(de, 76 - de); sh.hideColumns(Math.max(12, de + 1), 76 - Math.max(11, de)); }
+  if (sh.getMaxColumns() < 80) { var de = sh.getMaxColumns(); sh.insertColumnsAfter(de, 80 - de); sh.hideColumns(Math.max(12, de + 1), 80 - Math.max(11, de)); }
   if (sh.getMaxRows() < 600) sh.insertRowsAfter(sh.getMaxRows(), 600 - sh.getMaxRows());
 }
 
@@ -335,10 +335,10 @@ function formatarAuxPrevia_(sh) {
 }
 
 function instalarAuxPrevia_(sh) {
-  var precisa = 76 - sh.getMaxColumns();
+  var precisa = 80 - sh.getMaxColumns();
   if (precisa > 0) sh.insertColumnsAfter(sh.getMaxColumns(), precisa);
-  sh.getRange(1, 10, sh.getMaxRows(), 67).clearContent(); /* limpa colunas auxiliares (J:BX), inclusive restos de versões antigas */
-  sh.hideColumns(12, 65);
+  sh.getRange(1, 10, sh.getMaxRows(), 71).clearContent(); /* limpa colunas auxiliares (J:CB), inclusive restos de versões antigas */
+  sh.hideColumns(12, 69);
   atualizarTabelasInternas_(sh);
   formatarAuxPrevia_(sh);
 }
@@ -349,7 +349,7 @@ function colNum_(L) { var n = 0; for (var i = 0; i < L.length; i++) n = n * 26 +
 function normalizarHelpers_(f) {
   var out = f.replace(/INDEX\(\s*\$([A-Z]+)\$2:\$\1\$8\s*([,;])\s*MATCH\(\s*([^,;()]+?)\s*[,;]\s*\$([A-Z]+)\$2:\$\4\$8\s*[,;]\s*0\s*\)\s*\)/g,
     function (m, x, sep, arg, y) {
-      if (y === 'AL' || y === 'AU' || y === 'AY' || y === 'BC' || y === 'BG') return m; /* tabelas do Of Dia (AL) e do Atendimento (AU) não são a tabela por dia */
+      if (y === 'AL' || y === 'AU' || y === 'AY' || y === 'BC' || y === 'BG' || y === 'BZ') return m; /* tabelas do Of Dia (AL) e do Atendimento (AU) não são a tabela por dia */
       var nx = 12 + colNum_(x) - colNum_(y);
       if (nx < 12 || nx > 31) return m;
       var L = colLetra_(nx - 1);
