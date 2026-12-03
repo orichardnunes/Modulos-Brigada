@@ -507,7 +507,6 @@ function atualizarExternosPrevia_(sh, comFormulas) {
 }
 
 function atualizarExternosTrigger() {
-  try { sincronizarVerdesGuarda_(); } catch (e) { Logger.log('Verdes da guarda: ' + e.message); }
   abasPrevia_().forEach(function (sh) {
     if (sh.isSheetHidden() || /Modelo/i.test(sh.getName())) return;
     try { atualizarTabelasInternas_(sh); atualizarExternosPrevia_(sh, false); } catch (e) { Logger.log(sh.getName() + ': ' + e.message); }
@@ -523,6 +522,16 @@ function atualizarTabelasOnChange() {
     if (sh.isSheetHidden()) return; /* inclui a "Prévia - Modelo" */
     try { atualizarTabelasInternas_(sh); } catch (e) { Logger.log(sh.getName() + ': ' + e.message); }
   });
+  /* "0" marcado nas escalas CMT GD QG / CMT GD / Sgt Dia: pinta na hora (no máx. 1x a cada 30 s; o que o próprio script pinta dispara esta rotina de novo, mas sem mudanças não grava nada) */
+  if (agora - Number(props.getProperty('VG_ULT') || 0) >= 30000) {
+    props.setProperty('VG_ULT', String(agora));
+    try { sincronizarVerdesGuarda_(); } catch (e) { Logger.log('Verdes da guarda: ' + e.message); }
+  }
+}
+
+/** verde/vermelho entre CMT GD QG, CMT GD e Sgt Dia: gatilho de 5 min (pega mudanças no arquivo do Sgt Dia) */
+function sincronizarVerdesTrigger() {
+  try { sincronizarVerdesGuarda_(); } catch (e) { Logger.log('Verdes da guarda: ' + e.message); }
 }
 
 /* cores e anotações (trocas) das escalas da própria planilha: edição de anotação não dispara "onChange", então um gatilho leve a cada 5 min garante o lançamento */
@@ -540,6 +549,9 @@ function garantirTriggerExternos_() {
   }
   if (!tr.some(function (t) { return t.getHandlerFunction() === 'atualizarTrocasTrigger'; })) {
     ScriptApp.newTrigger('atualizarTrocasTrigger').timeBased().everyMinutes(5).create(); novo = true;
+  }
+  if (!tr.some(function (t) { return t.getHandlerFunction() === 'sincronizarVerdesTrigger'; })) {
+    ScriptApp.newTrigger('sincronizarVerdesTrigger').timeBased().everyMinutes(5).create(); novo = true;
   }
   if (!tr.some(function (t) { return t.getHandlerFunction() === 'atualizarTabelasOnChange'; })) {
     ScriptApp.newTrigger('atualizarTabelasOnChange').forSpreadsheet(SpreadsheetApp.getActiveSpreadsheet()).onChange().create(); novo = true;

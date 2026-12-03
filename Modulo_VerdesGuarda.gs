@@ -9,7 +9,7 @@
  * Roda no gatilho de 10 min dos externos e em "Atualizar prévia". Depende de Codigo.gs, Modulo_Previa.gs e Modulo_PreviaExt.gs.
  */
 
-var VG_VERDE_ = '#00ff00';
+var VG_VERDE_ = '#00ff00', VG_VERMELHO_ = '#ff0000', VG_MSG_ = 'Escalado em dois serviço no mesmo dia.';
 
 function nkVG_(s) { return semAcento_(String(s || '')).replace(/[^A-Z0-9]/g, ''); }
 
@@ -49,8 +49,10 @@ function sincVerdesGuarda_() {
     function limpa(z) { return nkVG_(String(z.nome).replace(/\s*\*\s*$/, '')); }
     function marcaGrad(R, dia) {
       var c = colDia_(dia);
-      if (num_(A.vals[R.r][c]) === 0) return; /* já tem serviço nesse dia: não esconde com a cor */
-      desejo['G|' + shG.getSheetId() + '|' + (R.r + 1) + '|' + (c + 1)] = { tipo: 'G', sh: shG, r: R.r + 1, c: c + 1 };
+      var v = num_(A.vals[R.r][c]), bgc = String(A.bgs[R.r][c]).toLowerCase();
+      if (v === 0 && bgc === VG_VERDE_) return; /* "0" verde = já marcado em outra escala */
+      /* "0" de serviço no mesmo dia: escalado em dois serviços -> vermelho com anotação */
+      desejo['G|' + shG.getSheetId() + '|' + (R.r + 1) + '|' + (c + 1)] = { tipo: 'G', sh: shG, r: R.r + 1, c: c + 1, cor: v === 0 ? 'r' : 'v' };
     }
 
     for (var d = 1; d <= A.nDias; d++) {
@@ -58,8 +60,9 @@ function sincVerdesGuarda_() {
       try { S = lerSgt_(new Date(ano, mes, d)); } catch (e) { S = null; }
       function marcaSgt(p) {
         var cs = S.loc.col, v = S.D.vals[p.r][cs];
-        if (v === 0 || v === '0') return;
-        desejo['S|' + S.loc.sh.getSheetId() + '|' + (p.r + 1) + '|' + (cs + 1)] = { tipo: 'S', sh: S.loc.sh, r: p.r + 1, c: cs + 1 };
+        var dois = (v === 0 || v === '0');
+        if (dois && String(S.D.bgs[p.r][cs]).toLowerCase() === VG_VERDE_) return;
+        desejo['S|' + S.loc.sh.getSheetId() + '|' + (p.r + 1) + '|' + (cs + 1)] = { tipo: 'S', sh: S.loc.sh, r: p.r + 1, c: cs + 1, cor: dois ? 'r' : 'v' };
       }
       if (S) escS[S.loc.sh.getSheetId()] = true;
       if (S) S.pessoas.forEach(function (p) {
@@ -82,33 +85,49 @@ function sincVerdesGuarda_() {
 
   var feitos = 0, voltou = 0, novo = {}, extOk = true;
   function celula(tipo, sh, r, c) { return (tipo === 'G' ? envolverAba_(sh) : sh).getRange(r, c); }
-  /* 1) o que foi pintado antes e já não é mais devido: volta a cor anterior (só se a célula ainda está verde) */
+  function corDe(c) { return c === 'r' ? VG_VERMELHO_ : VG_VERDE_; }
+  function norm(e) { return typeof e === 'string' ? { b: e, c: 'v' } : e; }
+  /* 1) o que foi pintado antes e já não é mais devido: volta a cor (e a anotação) anterior, se a célula ainda está como pintamos */
   Object.keys(estado).forEach(function (k) {
-    var p = k.split('|'), tipo = p[0], sh = null;
-    if (desejo[k] || !lerOk || (tipo === 'G' ? !escG[p[1]] : !escS[p[1]])) { novo[k] = estado[k]; return; } /* ainda devido, ou aba fora da janela lida agora: mantém */
+    var e = norm(estado[k]), p = k.split('|'), tipo = p[0], sh = null;
+    if (desejo[k] || !lerOk || (tipo === 'G' ? !escG[p[1]] : !escS[p[1]])) { novo[k] = e; return; } /* ainda devido, ou aba fora da janela lida agora: mantém */
     try {
       if (tipo === 'G') sh = ss_().getSheets().filter(function (x) { return String(x.getSheetId()) === p[1]; })[0];
       else if (extOk) sh = abrirExt_(EXT.SGT).getSheets().filter(function (x) { return String(x.getSheetId()) === p[1]; })[0];
-      if (!sh) { if (tipo === 'S' && !extOk) novo[k] = estado[k]; return; }
-      var rr = Number(p[2]), cc = Number(p[3]), cel = celula(tipo, sh, rr, cc);
-      if (String(cel.getBackground()).toLowerCase() === VG_VERDE_) { cel.setBackground(estado[k] || null); voltou++; }
-    } catch (e) { avisos.push('Não voltei a cor de ' + k + ': ' + e.message); if (tipo === 'S') extOk = false; novo[k] = estado[k]; }
+      if (!sh) { if (tipo === 'S' && !extOk) novo[k] = e; return; }
+      var cel = celula(tipo, sh, Number(p[2]), Number(p[3]));
+      if (String(cel.getBackground()).toLowerCase() === corDe(e.c)) {
+        cel.setBackground(e.b || null);
+        if (e.c === 'r') cel.setNote(e.n || '');
+        voltou++;
+      }
+    } catch (er) { avisos.push('Não voltei a cor de ' + k + ': ' + er.message); if (tipo === 'S') extOk = false; novo[k] = e; }
   });
-  /* 2) o que deve ficar verde */
+  /* 2) o que deve ficar verde (serviço em outra escala) ou vermelho (dois serviços no mesmo dia) */
   Object.keys(desejo).forEach(function (k) {
-    if (novo[k] !== undefined) return; /* já pintado por nós */
     var x = desejo[k];
-    if (x.tipo === 'S' && !extOk) return;
+    if (x.tipo === 'S' && !extOk) { if (estado[k]) novo[k] = norm(estado[k]); return; }
     try {
-      var cel = celula(x.tipo, x.sh, x.r, x.c), bg = String(cel.getBackground()).toLowerCase();
-      if (bg === VG_VERDE_) return; /* já verde (posto à mão): não é nosso */
-      novo[k] = bg;
-      cel.setBackground(VG_VERDE_);
+      var cel = celula(x.tipo, x.sh, x.r, x.c), bg = String(cel.getBackground()).toLowerCase(), alvo = corDe(x.cor), st = estado[k] ? norm(estado[k]) : null;
+      if (st) {
+        if (st.c !== x.cor) { /* mudou de verde para vermelho (ou o contrário) */
+          if (x.cor === 'r') st.n = cel.getNote(); else cel.setNote(st.n || '');
+          st.c = x.cor; bg = '';
+        }
+        if (bg !== alvo) { cel.setBackground(alvo); if (x.cor === 'r') cel.setNote(VG_MSG_); feitos++; }
+        novo[k] = st;
+        return;
+      }
+      if (bg === alvo) return; /* já está assim (posto à mão): não é nosso */
+      var reg = { b: bg, c: x.cor };
+      if (x.cor === 'r') { reg.n = cel.getNote(); cel.setNote(VG_MSG_); }
+      cel.setBackground(alvo);
+      novo[k] = reg;
       feitos++;
-    } catch (e) { avisos.push((x.tipo === 'S' ? 'Sgt Dia (sem permissão de edição?): ' : '') + e.message); if (x.tipo === 'S') extOk = false; delete novo[k]; }
+    } catch (er) { avisos.push((x.tipo === 'S' ? 'Sgt Dia (sem permissão de edição?): ' : '') + er.message); if (x.tipo === 'S') extOk = false; }
   });
   var ch = Object.keys(novo);
-  if (ch.length > 260) ch.slice(0, ch.length - 260).forEach(function (k) { delete novo[k]; }); /* limite da propriedade */
+  if (ch.length > 200) ch.slice(0, ch.length - 200).forEach(function (k) { delete novo[k]; }); /* limite da propriedade */
   props.setProperty('VG_ESTADO', JSON.stringify(novo));
   return { pintados: feitos, restaurados: voltou, avisos: avisos };
 }
