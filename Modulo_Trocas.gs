@@ -75,7 +75,7 @@ var CAD_MEMO_ = null;
 function cadastroMilitares_() {
   if (CAD_MEMO_) return CAD_MEMO_;
   var cache = CacheService.getScriptCache(), c = null;
-  try { c = cache.get('TROCAS_MIL'); } catch (e) { c = null; }
+  try { c = cache.get('TROCAS_MIL2'); } catch (e) { c = null; }
   if (c) { CAD_MEMO_ = JSON.parse(c); return CAD_MEMO_; }
   var lista = [];
   var aba = SpreadsheetApp.openById(TROCAS_MILITARES_ID).getSheetByName('Militares');
@@ -84,10 +84,11 @@ function cadastroMilitares_() {
     aba.getRange(2, 1, Math.min(aba.getLastRow() - 1, 2000), 5).getValues().forEach(function (r) {
       var nome = String(r[2] || '').replace(/\s+/g, ' ').trim(), grad = String(r[0] || '').replace(/\s+/g, ' ').trim(), at = String(r[4] || '').trim().toLowerCase();
       if (!nome || ['não', 'nao', 'n', 'inativo'].indexOf(at) >= 0) return;
+      grad = grad.replace(/^CB\s+(EP|EV)$/i, 'CB'); /* cabo é só "CB" (sem EP/EV); soldado mantém SD EP / SD EV */
       lista.push({ full: (grad + ' ' + nome).toUpperCase(), nome: nome, sub: String(r[3] || '').trim() });
     });
   }
-  try { cache.put('TROCAS_MIL', JSON.stringify(lista), 600); } catch (e) { /* lista grande demais para o cache: segue sem */ }
+  try { cache.put('TROCAS_MIL2', JSON.stringify(lista), 600); } catch (e) { /* lista grande demais para o cache: segue sem */ }
   CAD_MEMO_ = lista;
   return lista;
 }
