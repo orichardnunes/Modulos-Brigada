@@ -3,8 +3,8 @@
  * Pinta de VERDE (só a cor; o número não muda) o dia do militar que está de serviço em outra escala da mesma família de 3º Sgt:
  *  - CMT GD QG AD/1 (bloco da aba Grad com a coluna ESCALA = "SGT DIA" ou "CMT GD"): "0" do militar -> verde na escala dele de origem
  *    (SGT DIA = arquivo do Sgt Dia; CMT GD = bloco "CMT GD" da aba Grad);
- *  - SGT DIA (arquivo externo, "0" amarelo) -> verde no bloco "CMT GD" da aba Grad;
- *  - CMT GD (bloco da aba Grad, "0") -> verde no arquivo do Sgt Dia.
+ *  - SGT DIA (arquivo externo, "0" amarelo) -> verde na escala CMT GD QG AD/1 (que reúne todos os 3º Sgt);
+ *  - CMT GD (bloco da aba Grad, "0") -> verde na escala CMT GD QG AD/1.
  * O que o script pintou fica registrado (cor anterior); se o "0" some, a cor anterior volta. Cores postas à mão nunca são mexidas.
  * Roda no gatilho de 10 min dos externos e em "Atualizar prévia". Depende de Codigo.gs, Modulo_Previa.gs e Modulo_PreviaExt.gs.
  */
@@ -37,7 +37,7 @@ function sincVerdesGuarda_() {
       if (t.indexOf('CMT GD QG') === 0) { if (!Bqg) Bqg = B; } else if (t === 'CMT GD') { if (!Bcmt) Bcmt = B; }
     });
     if (!Bqg && !Bcmt) return;
-    var escQG = {}, linCmt = {};
+    var escQG = {}, linCmt = {}, linQG = {};
     if (Bqg) {
       /* a coluna ESCALA é a coluna A real da aba; A.vals já começa depois dela (colunas extras como DISP ficam à esquerda do layout padrão), então lê direto da aba */
       var colA = desembrulhar_(shG).getRange(1, 1, A.vals.length, 1).getValues();
@@ -47,6 +47,7 @@ function sincVerdesGuarda_() {
       });
     }
     if (Bcmt) Bcmt.rows.forEach(function (R) { linCmt[nkVG_(R.nome)] = R; });
+    if (Bqg) Bqg.rows.forEach(function (R) { linQG[nkVG_(R.nome)] = R; });
 
     function limpa(z) { return nkVG_(String(z.nome).replace(/\s*\*\s*$/, '')); }
     function marcaGrad(R, dia) {
@@ -78,10 +79,10 @@ function sincVerdesGuarda_() {
         if (esc === 'SGT DIA' && S && sgtPor[k]) marcaSgt(sgtPor[k]);
         else if (esc === 'CMT GD' && linCmt[k]) marcaGrad(linCmt[k], d);
       });
-      /* 2) serviço de Sgt Dia: pinta o CMT GD da Grad */
-      sgtZeros.forEach(function (p) { var R = linCmt[nkVG_(p.nome)]; if (R) marcaGrad(R, d); });
-      /* 3) serviço de CMT GD: pinta o Sgt Dia */
-      if (Bcmt && S) zerosValidos_(A, Bcmt, d).forEach(function (z) { var p = sgtPor[limpa(z)]; if (p) marcaSgt(p); });
+      /* 2) serviço de Sgt Dia: o dia dele fica verde na escala CMT GD QG AD/1 (que reúne todos os 3º Sgt) */
+      sgtZeros.forEach(function (p) { var R = linQG[nkVG_(p.nome)]; if (R) marcaGrad(R, d); });
+      /* 3) serviço de CMT GD (bloco "CMT GD"): idem, verde na CMT GD QG AD/1 */
+      if (Bcmt) zerosValidos_(A, Bcmt, d).forEach(function (z) { var R = linQG[limpa(z)]; if (R) marcaGrad(R, d); });
     }
   });
 
