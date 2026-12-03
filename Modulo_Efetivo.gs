@@ -24,7 +24,7 @@ function efetivoBlocos_(avisos) {
       var A;
       try { A = carregarAbaPrevia_({ abas: {} }, new Date(ano, mes, 1), tipo); } catch (e) { avisos.push(sh.getName() + ': ' + e.message); return; }
       if (!A) return;
-      var wr = envolverAba_(sh), k = A.k || 0, linhasCF = [];
+      var wr = envolverAba_(sh), k = A.k || 0, linhasCF = [], colA = desembrulhar_(sh).getRange(1, 1, A.vals.length, 1).getValues();
       A.blocos.forEach(function (B) {
         try {
           var ult = B.rows[B.rows.length - 1].r, lin = ult + 1; /* índices 0-based: último militar e linha logo abaixo */
@@ -56,14 +56,16 @@ function efetivoBlocos_(avisos) {
             reais.push(montar(colLetra_(colDia_(d) + k)));
             if (!precisa && efSemEspaco_((A.forms[lin] || [])[colDia_(d)]) !== efSemEspaco_(reais[d - 1])) precisa = true;
           }
+          var rg = wr.getRange(lin + 1, colDia_(1) + 1, 1, A.nDias);
+          if (String(colA[lin][0]).trim() === 'EFETIVO PREV./ESC.') { desembrulhar_(sh).getRange(lin + 1, 1).clearContent().setFontStyle('normal'); escritas++; } /* rótulo das versões antigas */
           if (precisa) {
-            var rg = wr.getRange(lin + 1, colDia_(1) + 1, 1, A.nDias);
             rg.clearFormat();
             rg.setFormulas([desejadas.map(function (f) { return localizarFormula_(f); })]);
-            rg.setHorizontalAlignment('center');
-            rg.setFontSize(8);
-            rg.setFontColor('#434343');
+            efEstilo_(rg);
             escritas++;
+          } else {
+            var c1 = rg.getCell(1, 1);
+            if (c1.getFontFamily() !== 'Calibri' || Number(c1.getFontSize()) !== 10) { efEstilo_(rg); escritas++; }
           }
           linhasCF.push([lin + 1, colDia_(1) + 1 + k]);
         } catch (e) { avisos.push(sh.getName() + ' / ' + B.titulo + ': ' + e.message); }
@@ -72,6 +74,13 @@ function efetivoBlocos_(avisos) {
     });
   });
   return escritas;
+}
+
+function efEstilo_(rg) {
+  rg.setHorizontalAlignment('center');
+  rg.setFontFamily('Calibri');
+  rg.setFontSize(10);
+  rg.setFontColor('#434343');
 }
 
 /** cor ao vivo: previsto > escalado = laranja em negrito; escalado > previsto = vermelho em negrito */
