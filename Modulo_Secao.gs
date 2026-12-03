@@ -158,7 +158,7 @@ function atualizarPreviaSh_(sh) {
   try { ss_().setRecalculationInterval(SpreadsheetApp.RecalculationInterval.MINUTE); } catch (e) { /* opcional */ }
   var r = migrarPrevia_(sh);
   alteradas = r.alteradas;
-  try { var vg = sincronizarVerdesGuarda_(); avisos = avisos.concat(vg.avisos || []); } catch (e) { avisos.push('Verdes da guarda: ' + e.message); }
+  try { var vg = sincVerdesGuarda_(); /* sem trava própria: o chamador já segura a trava do documento */ avisos = avisos.concat(vg.avisos || []); } catch (e) { avisos.push('Verdes da guarda: ' + e.message); }
   try { var x = atualizarExternosPrevia_(sh, true); avisos = avisos.concat(x.avisos || []); } catch (e) { avisos.push(e.message); }
   try { atualizarTabelasInternas_(sh); } catch (e) { avisos.push(e.message); }
   try { garantirTriggerExternos_(); } catch (e) { /* o gatilho é opcional */ }

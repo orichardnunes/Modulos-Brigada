@@ -635,6 +635,7 @@ function mnuAtualizarPrevia() {
       objs.push(sh);
       refsCache_(sh).forEach(function (c) { pendentes[c] = true; });
     });
+    try { var vg = sincVerdesGuarda_(); (vg.avisos || []).forEach(function (a) { avisos.push('Cores da guarda: ' + a); }); } catch (e) { avisos.push('Cores da guarda: ' + e.message); }
     var novoGatilho = garantirTriggerExternos_();
     SpreadsheetApp.flush();
     Utilities.sleep(2500); /* tempo para o IMPORTRANGE (Sgt Dia e Manobreiro) carregar */

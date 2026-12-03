@@ -15,12 +15,12 @@ function nkVG_(s) { return semAcento_(String(s || '')).replace(/[^A-Z0-9]/g, '')
 
 function sincronizarVerdesGuarda_() {
   var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(5000)) return { pulou: true, avisos: [] };
+  if (!lock.tryLock(5000)) return { pulou: true, pintados: 0, restaurados: 0, avisos: ['outra execução em andamento; tente de novo em instantes'] };
   try { return sincVerdesGuarda_(); } finally { lock.releaseLock(); }
 }
 
 function sincVerdesGuarda_() {
-  var props = PropertiesService.getDocumentProperties(), estado = {}, avisos = [], desejo = {}, hoje = new Date(), escG = {}, escS = {};
+  var props = PropertiesService.getDocumentProperties(), estado = {}, avisos = [], desejo = {}, hoje = new Date(), escG = {}, escS = {}, dg = { qg: 0, cmt: 0, escQG: 0, sgt: 0, zQG: 0, zCmt: 0, zSgt: 0, semSgt: 0 };
   try { estado = JSON.parse(props.getProperty('VG_ESTADO') || '{}'); } catch (e) { estado = {}; }
   var meses = [[hoje.getFullYear(), hoje.getMonth()], [hoje.getFullYear() + (hoje.getMonth() === 11 ? 1 : 0), (hoje.getMonth() + 1) % 12]];
   var lerOk = true;
@@ -36,7 +36,8 @@ function sincVerdesGuarda_() {
       var t = semAcento_(B.titulo).replace(/\s+/g, ' ').trim();
       if (t.indexOf('CMT GD QG') === 0) { if (!Bqg) Bqg = B; } else if (t === 'CMT GD') { if (!Bcmt) Bcmt = B; }
     });
-    if (!Bqg && !Bcmt) return;
+    if (!Bqg && !Bcmt) { avisos.push(shG.getName() + ': não achei os blocos "CMT GD QG AD/1" e "CMT GD".'); return; }
+    dg.qg += Bqg ? Bqg.rows.length : 0; dg.cmt += Bcmt ? Bcmt.rows.length : 0;
     var escQG = {}, linCmt = {}, linQG = {};
     if (Bqg) {
       /* a coluna ESCALA é a coluna A real da aba; A.vals já começa depois dela (colunas extras como DISP ficam à esquerda do layout padrão), então lê direto da aba */
@@ -46,6 +47,7 @@ function sincVerdesGuarda_() {
         if (t === 'SGT DIA' || t === 'CMT GD') escQG[nkVG_(R.nome)] = t;
       });
     }
+    dg.escQG += Object.keys(escQG).length;
     if (Bcmt) Bcmt.rows.forEach(function (R) { linCmt[nkVG_(R.nome)] = R; });
     if (Bqg) Bqg.rows.forEach(function (R) { linQG[nkVG_(R.nome)] = R; });
 
@@ -67,14 +69,16 @@ function sincVerdesGuarda_() {
         if (dois && String(S.D.bgs[p.r][cs]).toLowerCase() === VG_VERDE_) return;
         desejo['S|' + S.loc.sh.getSheetId() + '|' + (p.r + 1) + '|' + (cs + 1)] = { tipo: 'S', sh: S.loc.sh, r: p.r + 1, c: cs + 1, cor: dois ? 'r' : 'v' };
       }
-      if (S) escS[S.loc.sh.getSheetId()] = true;
+      if (S) { escS[S.loc.sh.getSheetId()] = true; dg.sgt = Math.max(dg.sgt, S.pessoas.length); } else dg.semSgt++;
       if (S) S.pessoas.forEach(function (p) {
         sgtPor[nkVG_(p.nome)] = p;
         var v = S.D.vals[p.r][S.loc.col];
         if ((v === 0 || v === '0') && String(S.D.bgs[p.r][S.loc.col]).toLowerCase() === '#ffff00') sgtZeros.push(p); /* 0 amarelo = de serviço no Sgt Dia */
       });
+      dg.zSgt += sgtZeros.length;
       /* 1) serviço no QG: pinta a escala de origem do militar */
       if (Bqg) zerosValidos_(A, Bqg, d).forEach(function (z) {
+        dg.zQG++;
         var k = limpa(z), esc = escQG[k];
         if (esc === 'SGT DIA' && S && sgtPor[k]) marcaSgt(sgtPor[k]);
         else if (esc === 'CMT GD' && linCmt[k]) marcaGrad(linCmt[k], d);
@@ -82,7 +86,7 @@ function sincVerdesGuarda_() {
       /* 2) serviço de Sgt Dia: o dia dele fica verde na escala CMT GD QG AD/1 (que reúne todos os 3º Sgt) */
       sgtZeros.forEach(function (p) { var R = linQG[nkVG_(p.nome)]; if (R) marcaGrad(R, d); });
       /* 3) serviço de CMT GD (bloco "CMT GD"): idem, verde na CMT GD QG AD/1 */
-      if (Bcmt) zerosValidos_(A, Bcmt, d).forEach(function (z) { var R = linQG[limpa(z)]; if (R) marcaGrad(R, d); });
+      if (Bcmt) zerosValidos_(A, Bcmt, d).forEach(function (z) { dg.zCmt++; var R = linQG[limpa(z)]; if (R) marcaGrad(R, d); });
     }
   });
 
@@ -132,5 +136,16 @@ function sincVerdesGuarda_() {
   var ch = Object.keys(novo);
   if (ch.length > 200) ch.slice(0, ch.length - 200).forEach(function (k) { delete novo[k]; }); /* limite da propriedade */
   props.setProperty('VG_ESTADO', JSON.stringify(novo));
-  return { pintados: feitos, restaurados: voltou, avisos: avisos };
+  if (!feitos && !Object.keys(desejo).length) avisos.push('Nada a pintar. Lido: QG ' + dg.qg + ' militares (' + dg.escQG + ' com ESCALA), CMT GD ' + dg.cmt + ', Sgt Dia ' + dg.sgt + ' (dias sem Sgt Dia: ' + dg.semSgt + '); zeros: QG ' + dg.zQG + ', CMT GD ' + dg.zCmt + ', Sgt Dia amarelos ' + dg.zSgt + '.');
+  return { pintados: feitos, restaurados: voltou, avisos: avisos, alvos: Object.keys(desejo).length };
+}
+
+/** menu: roda a sincronização na hora e mostra o resultado (inclusive o que impediu de pintar) */
+function mnuSincronizarVerdes() {
+  var ui = SpreadsheetApp.getUi();
+  try {
+    var r = sincVerdesGuarda_();
+    ui.alert('Cores da guarda (CMT GD QG / CMT GD / Sgt Dia)',
+      r.pintados + ' célula(s) pintada(s), ' + r.restaurados + ' restaurada(s).' + (r.avisos.length ? '\n\nAvisos:\n- ' + r.avisos.join('\n- ') : ''), ui.ButtonSet.OK);
+  } catch (e) { ui.alert('Cores da guarda', 'ERRO: ' + e.message, ui.ButtonSet.OK); }
 }
