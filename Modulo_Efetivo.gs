@@ -65,7 +65,7 @@ function efetivoBlocos_(avisos) {
             escritas++;
           } else {
             var c1 = rg.getCell(1, 1);
-            if (c1.getFontFamily() !== 'Calibri' || Number(c1.getFontSize()) !== 10) { efEstilo_(rg); escritas++; }
+            if (c1.getFontFamily() !== 'Calibri' || Number(c1.getFontSize()) !== 9) { efEstilo_(rg); escritas++; }
           }
           linhasCF.push([lin + 1, colDia_(1) + 1 + k]);
         } catch (e) { avisos.push(sh.getName() + ' / ' + B.titulo + ': ' + e.message); }
@@ -79,7 +79,7 @@ function efetivoBlocos_(avisos) {
 function efEstilo_(rg) {
   rg.setHorizontalAlignment('center');
   rg.setFontFamily('Calibri');
-  rg.setFontSize(10);
+  rg.setFontSize(9);
   rg.setFontColor('#434343');
 }
 
