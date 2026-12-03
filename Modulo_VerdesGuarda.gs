@@ -20,6 +20,15 @@ function sincronizarVerdesGuarda_() {
 }
 
 function sincVerdesGuarda_() {
+  var fase = 'início';
+  try {
+    return sincVerdesGuarda2_(function (f) { fase = f; });
+  } catch (e) {
+    throw new Error('[' + fase + '] ' + e.message + ' | ' + String(e.stack || '').split('\n').slice(0, 4).join(' > '));
+  }
+}
+
+function sincVerdesGuarda2_(marca) {
   var props = PropertiesService.getDocumentProperties(), estado = {}, avisos = [], desejo = {}, hoje = new Date(), escG = {}, escS = {}, dg = { qg: 0, cmt: 0, escQG: 0, sgt: 0, zQG: 0, zCmt: 0, zSgt: 0, semSgt: 0 };
   try { estado = JSON.parse(props.getProperty('VG_ESTADO') || '{}'); } catch (e) { estado = {}; }
   var meses = [[hoje.getFullYear(), hoje.getMonth()], [hoje.getFullYear() + (hoje.getMonth() === 11 ? 1 : 0), (hoje.getMonth() + 1) % 12]];
@@ -30,7 +39,8 @@ function sincVerdesGuarda_() {
     if (!shG) return;
     escG[shG.getSheetId()] = true;
     var A;
-    try { A = lerAba_(shG, mes, ano); } catch (e) { avisos.push(shG.getName() + ': ' + e.message); lerOk = false; return; }
+    marca('lendo ' + shG.getName());
+    try { A = carregarAbaPrevia_({ abas: {} }, new Date(ano, mes, 1), CFG.TIPO_GRAD); if (!A) return; } /* lê a aba com as anotações e a lista de nomes, que zerosValidos_ exige */ catch (e) { avisos.push(shG.getName() + ': ' + e.message); lerOk = false; return; }
     var Bqg = null, Bcmt = null;
     A.blocos.forEach(function (B) {
       var t = semAcento_(B.titulo).replace(/\s+/g, ' ').trim();
@@ -38,6 +48,7 @@ function sincVerdesGuarda_() {
     });
     if (!Bqg && !Bcmt) { avisos.push(shG.getName() + ': não achei os blocos "CMT GD QG AD/1" e "CMT GD".'); return; }
     dg.qg += Bqg ? Bqg.rows.length : 0; dg.cmt += Bcmt ? Bcmt.rows.length : 0;
+    marca('blocos de ' + shG.getName());
     var escQG = {}, linCmt = {}, linQG = {};
     if (Bqg) {
       /* a coluna ESCALA é a coluna A real da aba; A.vals já começa depois dela (colunas extras como DISP ficam à esquerda do layout padrão), então lê direto da aba */
@@ -61,6 +72,7 @@ function sincVerdesGuarda_() {
     }
 
     for (var d = 1; d <= A.nDias; d++) {
+      marca('dia ' + d + ' de ' + shG.getName());
       var S = null, sgtPor = {}, sgtZeros = [];
       try { S = lerSgt_(new Date(ano, mes, d)); } catch (e) { S = null; }
       function marcaSgt(p) {
@@ -90,6 +102,7 @@ function sincVerdesGuarda_() {
     }
   });
 
+  marca('aplicando cores');
   var feitos = 0, voltou = 0, novo = {}, extOk = true;
   function celula(tipo, sh, r, c) { return (tipo === 'G' ? envolverAba_(sh) : sh).getRange(r, c); }
   function corDe(c) { return c === 'r' ? VG_VERMELHO_ : VG_VERDE_; }
