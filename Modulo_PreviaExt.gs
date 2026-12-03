@@ -507,6 +507,7 @@ function atualizarExternosPrevia_(sh, comFormulas) {
 }
 
 function atualizarExternosTrigger() {
+  try { sincronizarVerdesGuarda_(); } catch (e) { Logger.log('Verdes da guarda: ' + e.message); }
   abasPrevia_().forEach(function (sh) {
     if (sh.isSheetHidden() || /Modelo/i.test(sh.getName())) return;
     try { atualizarTabelasInternas_(sh); atualizarExternosPrevia_(sh, false); } catch (e) { Logger.log(sh.getName() + ': ' + e.message); }
