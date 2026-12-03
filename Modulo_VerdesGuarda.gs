@@ -150,7 +150,9 @@ function sincVerdesGuarda2_(marca) {
   if (ch.length > 200) ch.slice(0, ch.length - 200).forEach(function (k) { delete novo[k]; }); /* limite da propriedade */
   props.setProperty('VG_ESTADO', JSON.stringify(novo));
   if (!feitos && !Object.keys(desejo).length) avisos.push('Nada a pintar. Lido: QG ' + dg.qg + ' militares (' + dg.escQG + ' com ESCALA), CMT GD ' + dg.cmt + ', Sgt Dia ' + dg.sgt + ' (dias sem Sgt Dia: ' + dg.semSgt + '); zeros: QG ' + dg.zQG + ', CMT GD ' + dg.zCmt + ', Sgt Dia amarelos ' + dg.zSgt + '.');
-  return { pintados: feitos, restaurados: voltou, avisos: avisos, alvos: Object.keys(desejo).length };
+  var ef = 0;
+  try { marca('efetivo dos blocos'); ef = efetivoBlocos_(avisos); } catch (er) { avisos.push('Efetivo dos blocos: ' + er.message); }
+  return { pintados: feitos, restaurados: voltou, avisos: avisos, alvos: Object.keys(desejo).length, efetivo: ef };
 }
 
 /** menu: roda a sincronização na hora e mostra o resultado (inclusive o que impediu de pintar) */
@@ -159,6 +161,6 @@ function mnuSincronizarVerdes() {
   try {
     var r = sincVerdesGuarda_();
     ui.alert('Cores da guarda (CMT GD QG / CMT GD / Sgt Dia)',
-      r.pintados + ' célula(s) pintada(s), ' + r.restaurados + ' restaurada(s).' + (r.avisos.length ? '\n\nAvisos:\n- ' + r.avisos.join('\n- ') : ''), ui.ButtonSet.OK);
+      r.pintados + ' célula(s) pintada(s), ' + r.restaurados + ' restaurada(s); linhas de efetivo atualizadas: ' + (r.efetivo || 0) + '.' + (r.avisos.length ? '\n\nAvisos:\n- ' + r.avisos.join('\n- ') : ''), ui.ButtonSet.OK);
   } catch (e) { ui.alert('Cores da guarda', 'ERRO: ' + e.message, ui.ButtonSet.OK); }
 }
