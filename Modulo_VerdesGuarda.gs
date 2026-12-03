@@ -38,12 +38,14 @@ function sincVerdesGuarda_() {
     });
     if (!Bqg && !Bcmt) return;
     var escQG = {}, linCmt = {};
-    if (Bqg) Bqg.rows.forEach(function (R) {
-      for (var j = 0; j < 4; j++) {
-        var t = semAcento_(String(A.vals[R.r][j] || '')).replace(/\s+/g, ' ').trim();
-        if (t === 'SGT DIA' || t === 'CMT GD') { escQG[nkVG_(R.nome)] = t; break; }
-      }
-    });
+    if (Bqg) {
+      /* a coluna ESCALA é a coluna A real da aba; A.vals já começa depois dela (colunas extras como DISP ficam à esquerda do layout padrão), então lê direto da aba */
+      var colA = desembrulhar_(shG).getRange(1, 1, A.vals.length, 1).getValues();
+      Bqg.rows.forEach(function (R) {
+        var t = semAcento_(String(colA[R.r][0] || '')).replace(/\s+/g, ' ').trim();
+        if (t === 'SGT DIA' || t === 'CMT GD') escQG[nkVG_(R.nome)] = t;
+      });
+    }
     if (Bcmt) Bcmt.rows.forEach(function (R) { linCmt[nkVG_(R.nome)] = R; });
 
     function limpa(z) { return nkVG_(String(z.nome).replace(/\s*\*\s*$/, '')); }

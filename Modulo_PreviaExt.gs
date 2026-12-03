@@ -108,13 +108,19 @@ function acharColunaExt_(id, dt, linhaHdr, primeiraCol) {
     var d2 = new Date(dt.getFullYear(), dt.getMonth() + cand[i], 1), sh = achaAbaExt_(ss, d2.getMonth(), d2.getFullYear(), EXT_ANO_SEM_ANO[id]);
     if (!sh) continue;
     var vals = dadosAba_(sh).vals, hdr = linhaHdr;
-    if (hdr === 'auto') { /* linha dos números dos dias: a que tem mais números 1–31 a partir da primeira coluna de dias */
+    if (hdr === 'auto') { /* linha dos números dos dias: a que tem a maior sequência 1,2,3… (as linhas de militares têm sequências curtas) */
       var melhor = -1;
       hdr = 0;
       for (var r = 0; r < Math.min(8, vals.length); r++) {
-        var n = 0;
-        for (var j = primeiraCol; j < vals[r].length; j++) { var x = vals[r][j]; if (x instanceof Date || (x !== '' && Number(x) >= 1 && Number(x) <= 31 && Number(x) % 1 === 0)) n++; }
-        if (n > melhor) { melhor = n; hdr = r; }
+        var run = 0, row = vals[r];
+        for (var j = primeiraCol; j < row.length; j++) {
+          var x0 = row[j] instanceof Date ? row[j].getDate() : row[j];
+          if (x0 === '' || Number(x0) !== 1) continue;
+          var q = 1;
+          while (j + q < row.length) { var xq = row[j + q] instanceof Date ? row[j + q].getDate() : row[j + q]; if (xq !== '' && Number(xq) === q + 1) q++; else break; }
+          if (q > run) run = q;
+        }
+        if (run > melhor) { melhor = run; hdr = r; }
       }
     }
     var k = id + '|' + sh.getSheetId() + '|map|' + hdr;
@@ -136,10 +142,10 @@ function dispGrad_(grad, nome) {
 /* ============================================================ DEFINIÇÃO DE CADA ARQUIVO */
 /* devolve {tab, col(0-based), pessoas:[{r, nome(display), nomeBruto}]} */
 function lerSgt_(dt) {
-  var loc = acharColunaExt_(EXT.SGT, dt, 0, 2);
+  var loc = acharColunaExt_(EXT.SGT, dt, 'auto', 2);
   if (!loc) return null;
   var D = dadosAba_(loc.sh), pessoas = [];
-  for (var r = 2; r < D.vals.length; r++) {
+  for (var r = loc.hdr + 2; r < D.vals.length; r++) { /* cabeçalho (nº dos dias), linha dos dias da semana, militares */
     var nome = String(D.vals[r][1]).trim();
     if (!nome) break;
     pessoas.push({ r: r, su: String(D.vals[r][0]).trim(), nome: nome.replace(/\s+/g, ' ') });
